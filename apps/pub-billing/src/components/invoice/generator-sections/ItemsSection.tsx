@@ -6,6 +6,7 @@ import { InvoiceItem } from '../../../types/invoice.types';
 import { formatPrice, formatThousand, parseThousand } from '../../../utils/format';
 import { evaluateItemFormula } from '../../../utils/invoice';
 import { SmartRelationOption, Modal } from '@pubhub/shared-ui';
+import { BulkItemsModal } from './BulkItemsModal';
 export const ItemsSection: React.FC = () => {
   const { services, books, showToast, addService, addBook, updateService, deleteService, updateBook, deleteBook, contacts, showConfirm } = useAppContext();
   const penulisList = useMemo(() => {
@@ -14,13 +15,18 @@ export const ItemsSection: React.FC = () => {
   const { naskah } = useDataMasterContext();
   const {
     customer,
+    setCustomer,
     items,
     addItem,
+    addItems,
     updateItem,
     removeItem,
     reorderItems,
     calculateItemTotal,
     activeProfile,
+    shippingCost,
+    setShippingCost,
+    addAdditionalFee,
     paymentStatus,
     paidAmount,
     setPaidAmount,
@@ -130,6 +136,7 @@ export const ItemsSection: React.FC = () => {
 
   // State untuk edit/ubah data master layanan & karya langsung dari dropdown
   const [showEditMasterModal, setShowEditMasterModal] = useState(false);
+  const [showBulkModal, setShowBulkModal] = useState(false);
   const [editMasterType, setEditMasterType] = useState<'service' | 'book'>('service');
   const [editMasterData, setEditMasterData] = useState({
     id: 0,
@@ -2057,24 +2064,45 @@ export const ItemsSection: React.FC = () => {
 
         {/* Tombol Tambah / Edit */}
         {editingIndex === null ? (
-          <button
-            className="btn-primary"
-            type="submit"
-            style={{
-              width: '100%',
-              height: '42px',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              fontSize: '14px',
-              fontWeight: '600',
-              borderRadius: '8px',
-              marginTop: '4px',
-              boxSizing: 'border-box'
-            }}
-          >
-            + Tambah Item
-          </button>
+          <div style={{ display: 'flex', gap: '8px', marginTop: '4px' }}>
+            <button
+              className="btn-primary"
+              type="submit"
+              style={{
+                flex: 2,
+                height: '42px',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                fontSize: '14px',
+                fontWeight: '600',
+                borderRadius: '8px',
+                boxSizing: 'border-box'
+              }}
+            >
+              + Tambah Item
+            </button>
+            <button
+              className="btn-secondary"
+              type="button"
+              onClick={() => setShowBulkModal(true)}
+              style={{
+                flex: 1,
+                height: '42px',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '6px',
+                fontSize: '13px',
+                fontWeight: '600',
+                borderRadius: '8px',
+                whiteSpace: 'nowrap',
+                boxSizing: 'border-box'
+              }}
+            >
+              📋 Input Massal
+            </button>
+          </div>
         ) : (
           <div style={{ display: 'flex', gap: '8px', marginTop: '4px' }}>
             <button
@@ -2472,6 +2500,48 @@ export const ItemsSection: React.FC = () => {
           </div>
         </div>
       </Modal>
+
+      {/* Modal Input Item Massal */}
+      <BulkItemsModal
+        open={showBulkModal}
+        onClose={() => setShowBulkModal(false)}
+        hasItemShippingColumn={Boolean(activeProfile?.tableColumns?.some(col => col.key === 'item_shipping_cost'))}
+        onAddItems={(newItems, meta) => {
+          addItems(newItems);
+          if (meta?.detectedCustomerName && !customer.name?.trim()) {
+            const matchedContact = contacts.find(
+              (c) => c.name.toLowerCase() === meta.detectedCustomerName!.toLowerCase()
+            );
+            if (matchedContact) {
+              setCustomer({
+                id: matchedContact.id,
+                name: matchedContact.name,
+                wa_number: matchedContact.wa_number || '',
+                email: matchedContact.email || '',
+                address: matchedContact.address || '',
+                isPenulis: matchedContact.type === 'penulis' || matchedContact.type === 'both',
+              });
+            } else {
+              setCustomer((prev) => ({
+                ...prev,
+                name: meta.detectedCustomerName!,
+              }));
+            }
+          }
+          if (meta?.globalPacking && meta.globalPacking > 0) {
+            addAdditionalFee('Packing', meta.globalPacking);
+          }
+          if (meta?.globalShipping && meta.globalShipping > 0) {
+            setShippingCost((shippingCost || 0) + meta.globalShipping);
+          }
+        }}
+        services={services}
+        books={books}
+        naskah={naskah}
+        customerName={customer.name || ''}
+        requiredFields={getRequiredFields()}
+        showToast={showToast}
+      />
     </>
   );
 };

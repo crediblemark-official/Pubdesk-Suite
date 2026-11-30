@@ -63,6 +63,7 @@ interface InvoiceContextType {
   setSelectedLayoutId: (id: string) => void;
   setCustomer: (customer: InvoiceCustomerData | ((prev: InvoiceCustomerData) => InvoiceCustomerData)) => void;
   addItem: (item: InvoiceItem) => void;
+  addItems: (items: InvoiceItem[]) => void;
   updateItem: (index: number, item: Partial<InvoiceItem>) => void;
   removeItem: (index: number) => void;
   setShippingCost: (cost: number) => void;
@@ -338,6 +339,11 @@ export const InvoiceProvider: React.FC<{ children: ReactNode }> = ({ children })
     setItems(prev => [...prev, item]);
   };
 
+  const addItems = (newItems: InvoiceItem[]) => {
+    if (newItems.length === 0) return;
+    setItems(prev => [...prev, ...newItems]);
+  };
+
   const updateItem = (index: number, updates: Partial<InvoiceItem>) => {
     setItems(prev => prev.map((item, i) => 
       i === index ? { ...item, ...updates } : item
@@ -549,6 +555,7 @@ export const InvoiceProvider: React.FC<{ children: ReactNode }> = ({ children })
       setSelectedLayoutId,
       setCustomer,
       addItem,
+      addItems,
       updateItem,
       removeItem,
       setShippingCost,

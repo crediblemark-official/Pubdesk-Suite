@@ -3,6 +3,14 @@ import { useSettingsForm } from './SettingsFormContext';
 import { useAppContext } from '../../../contexts/AppContext';
 import { InvoiceTableColumn, CustomInvoiceLayout } from '../../../types/invoice.types';
 import { Modal } from '../../../ui/molecules/Modal';
+import { Select } from '../../../ui/atoms/Select';
+
+const FORMULA_PRESETS = [
+  { label: 'Harga × Jumlah (+ Ongkir)', formula: '({price} * {quantity}) + {item_shipping_cost}' },
+  { label: 'Harga × Jumlah', formula: '{price} * {quantity}' },
+  { label: 'Harga Paket (+ Ongkir)', formula: '{price} + {item_shipping_cost}' },
+  { label: 'Harga Paket (Tetap)', formula: '{price}' },
+];
 
 const generateKeyFromLabel = (label: string, index: number): string => {
   const clean = label
@@ -428,12 +436,12 @@ const ColumnsSection: React.FC = () => {
         </div>
 
         {/* Header label kolom */}
-        <div style={{ display: 'grid', gridTemplateColumns: '20px 1.8fr 1fr 0.8fr 1fr 32px 32px', gap: '6px', padding: '0 4px 4px', alignItems: 'center' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: '20px 1.6fr 1fr 0.8fr 1.6fr 32px 32px', gap: '6px', padding: '0 4px 4px', alignItems: 'center' }}>
           <span />
-          <span style={{ fontSize: '9px', fontWeight: '700', color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Label</span>
-          <span style={{ fontSize: '9px', fontWeight: '700', color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Tipe</span>
-          <span style={{ fontSize: '9px', fontWeight: '700', color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Rata</span>
-          <span style={{ fontSize: '9px', fontWeight: '700', color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Lebar / Formula</span>
+          <span style={{ fontSize: '9px', fontWeight: '700', color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Nama Kolom</span>
+          <span style={{ fontSize: '9px', fontWeight: '700', color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Jenis Data</span>
+          <span style={{ fontSize: '9px', fontWeight: '700', color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Rata Teks</span>
+          <span style={{ fontSize: '9px', fontWeight: '700', color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Cara Hitung / Lebar</span>
           <span />
           <span />
         </div>
@@ -459,14 +467,13 @@ const ColumnsSection: React.FC = () => {
                 height: '30px',
                 boxSizing: 'border-box',
               };
-              const selectBase: React.CSSProperties = { ...inputBase, cursor: 'pointer' };
 
               return (
                 <div
                   key={idx}
                   style={{
                     display: 'grid',
-                    gridTemplateColumns: '20px 1.8fr 1fr 0.8fr 1fr 32px 32px',
+                    gridTemplateColumns: '20px 1.6fr 1fr 0.8fr 1.6fr 32px 32px',
                     gap: '6px',
                     alignItems: 'center',
                     background: 'var(--bg-card)',
@@ -498,39 +505,92 @@ const ColumnsSection: React.FC = () => {
                   />
 
                   {/* Tipe */}
-                  <select
-                    style={isLocked ? { ...selectBase, background: 'var(--bg-panel)', color: 'var(--text-secondary)' } : selectBase}
+                  <Select
+                    fullWidth
                     value={col.type}
                     onChange={(e) => handleUpdateColumn(idx, { type: e.target.value as any })}
                     disabled={isLocked}
-                  >
-                    <option value="text">Teks</option>
-                    <option value="number">Angka</option>
-                    <option value="currency">Mata Uang (Rp)</option>
-                    <option value="formula">Formula</option>
-                  </select>
+                    options={[
+                      { value: 'text', label: 'Teks' },
+                      { value: 'number', label: 'Angka' },
+                      { value: 'currency', label: 'Mata Uang (Rp)' },
+                      { value: 'formula', label: 'Formula' },
+                    ]}
+                    style={{
+                      height: '30px',
+                      padding: '0 26px 0 8px',
+                      fontSize: '12px',
+                      borderRadius: '6px',
+                      background: isLocked ? 'var(--bg-panel)' : 'var(--bg-card)',
+                      color: isLocked ? 'var(--text-secondary)' : 'var(--text-primary)',
+                      cursor: isLocked ? 'default' : 'pointer',
+                    }}
+                  />
 
                   {/* Rata */}
-                  <select
-                    style={selectBase}
+                  <Select
+                    fullWidth
                     value={col.align || 'left'}
                     onChange={(e) => handleUpdateColumn(idx, { align: e.target.value as any })}
-                  >
-                    <option value="left">Kiri</option>
-                    <option value="center">Tengah</option>
-                    <option value="right">Kanan</option>
-                  </select>
+                    options={[
+                      { value: 'left', label: 'Kiri' },
+                      { value: 'center', label: 'Tengah' },
+                      { value: 'right', label: 'Kanan' },
+                    ]}
+                    style={{
+                      height: '30px',
+                      padding: '0 26px 0 8px',
+                      fontSize: '12px',
+                      borderRadius: '6px',
+                    }}
+                  />
 
-                  {/* Lebar atau Formula */}
-                  {col.type === 'formula' ? (
-                    <input
-                      type="text"
-                      style={{ ...inputBase, fontFamily: 'monospace', fontSize: '11px', color: '#7c3aed', borderColor: '#7c3aed44', background: '#f5f3ff' }}
-                      value={col.formula || ''}
-                      onChange={(e) => handleUpdateColumn(idx, { formula: e.target.value })}
-                      placeholder="{price}*{qty}"
-                    />
-                  ) : (
+                  {/* Cara Hitung (Formula) atau Lebar */}
+                  {col.type === 'formula' ? (() => {
+                    const normalizedFormula = (col.formula || '').replace(/\s+/g, '');
+                    const matchedPreset = FORMULA_PRESETS.find(
+                      (p) => p.formula.replace(/\s+/g, '') === normalizedFormula
+                    );
+                    const selectValue = matchedPreset ? matchedPreset.formula : '__custom__';
+                    return (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                        <Select
+                          fullWidth
+                          value={selectValue}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            if (val !== '__custom__') {
+                              handleUpdateColumn(idx, { formula: val });
+                            } else if (matchedPreset) {
+                              handleUpdateColumn(idx, { formula: `${col.formula || ''} ` });
+                            }
+                          }}
+                          options={[
+                            ...FORMULA_PRESETS.map((p) => ({ value: p.formula, label: p.label })),
+                            ...(selectValue === '__custom__'
+                              ? [{ value: '__custom__', label: 'Kustom (Formula Manual)' }]
+                              : [{ value: '__custom__', label: 'Kustom (Segera Hadir)', disabled: true }]),
+                          ]}
+                          style={{
+                            height: '30px',
+                            padding: '0 26px 0 8px',
+                            fontSize: '12px',
+                            borderRadius: '6px',
+                            fontWeight: '500',
+                          }}
+                        />
+                        {selectValue === '__custom__' && (
+                          <input
+                            type="text"
+                            style={{ ...inputBase, fontFamily: 'monospace', fontSize: '11px' }}
+                            value={col.formula || ''}
+                            onChange={(e) => handleUpdateColumn(idx, { formula: e.target.value })}
+                            placeholder="{price} * {quantity}"
+                          />
+                        )}
+                      </div>
+                    );
+                  })() : (
                     <input
                       type="text"
                       style={inputBase}
