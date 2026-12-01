@@ -80,7 +80,7 @@ export function useInvoiceSettingsForm() {
   const [defaultLayoutName, setDefaultLayoutName] = useState('Default / Bawaan');
   
   const [showTemplateModal, setShowTemplateModal] = useState(false);
-  const [expandedSection, setExpandedSection] = useState<number | null>(1);
+  const [expandedSection, setExpandedSection] = useState<number[]>([1]);
 
   // Helper to build full columns (injecting item_shipping_cost if needed)
   const getFullTableColumns = (cols: InvoiceTableColumn[], type: 'none' | 'global' | 'item') => {

@@ -37,13 +37,13 @@ const PenulisPreviewPanel: React.FC<PenulisPreviewPanelProps> = ({ penulisId }) 
           email: c.email || '',
           wa_number: c.wa_number || '',
           address: c.address || '',
-          job: 'Pelanggan',
-          institution: '',
-          data_source: 'Database Pelanggan',
+          job: c.job || 'Pelanggan',
+          institution: c.institution || '',
+          data_source: c.data_source || 'Database Pelanggan',
           email_valid: c.email ? 1 : 0,
           wa_valid: c.wa_number ? 1 : 0,
           followup_status: 'Pelanggan',
-          notes: 'Ditampilkan dari data pelanggan',
+          notes: c.notes || 'Ditampilkan dari data pelanggan',
           created_at: c.created_at,
           is_customer: true,
           is_customer_only: true,
@@ -59,7 +59,7 @@ const PenulisPreviewPanel: React.FC<PenulisPreviewPanelProps> = ({ penulisId }) 
 
     const isCustomer = contacts.some(
       (c) =>
-        c.type === 'customer' &&
+        ['customer', 'customer_mitra', 'mitra', 'both'].includes(c.type) &&
         (c.name.toLowerCase() === p.name.toLowerCase() ||
           (p.wa_number && c.wa_number === p.wa_number))
     );
@@ -83,7 +83,7 @@ const PenulisPreviewPanel: React.FC<PenulisPreviewPanelProps> = ({ penulisId }) 
     const filtered = invoices.filter(inv => {
       // 1. Cari yang customer_id-nya sama dengan contact id penulis ini (jika ada contact yang sama namanya)
       const relatedContact = contacts.find(
-        c => c.type === 'customer' && c.name.toLowerCase() === penulisData.name.toLowerCase()
+        c => ['customer', 'customer_mitra', 'mitra', 'both'].includes(c.type) && c.name.toLowerCase() === penulisData.name.toLowerCase()
       );
       if (relatedContact && inv.customer_id === relatedContact.id) {
         return true;

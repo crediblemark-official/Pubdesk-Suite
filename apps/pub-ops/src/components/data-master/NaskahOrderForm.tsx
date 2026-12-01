@@ -17,7 +17,7 @@ interface NaskahFormProps {
 
 const NaskahOrderForm: React.FC<NaskahFormProps> = ({ initialData, onSubmit, onCancel }) => {
   const { penulis, penerbit, naskah, addPenulis, addPenerbit } = useDataMasterContext();
-  const { showToast, setActiveModule } = useAppContext();
+  const { showToast, setActiveModule, contacts } = useAppContext();
 
   // Quick-create form state
   const [penulisCreateForm, setPenulisCreateForm] = useState({ name: '', wa_number: '', email: '', address: '' });
@@ -53,7 +53,7 @@ const NaskahOrderForm: React.FC<NaskahFormProps> = ({ initialData, onSubmit, onC
   interface StoreLink { platform: string; url: string; }
   const [storeLinks, setStoreLinks] = useState<StoreLink[]>([]);
 
-  const [expandedSection, setExpandedSection] = useState<number | null>(1);
+  const [expandedSection, setExpandedSection] = useState<number[]>([1]);
 
   useEffect(() => {
     if (initialData) {
@@ -120,10 +120,52 @@ const NaskahOrderForm: React.FC<NaskahFormProps> = ({ initialData, onSubmit, onC
     });
   };
 
-  const penulisOptions: SmartRelationOption[] = useMemo(
-    () => penulis.map((p) => ({ value: String(p.id), label: p.name, wa_number: p.wa_number, email: p.email, address: p.address })),
-    [penulis]
-  );
+  const penulisOptions: SmartRelationOption[] = useMemo(() => {
+    const map = new Map<string, SmartRelationOption>();
+
+    const formatPartnerSuffix = (inst?: string) => {
+      if (inst && inst.startsWith('penerbit_id:')) {
+        const pId = Number(inst.replace('penerbit_id:', ''));
+        const partner = penerbit.find((pub) => pub.id === pId);
+        return partner ? ` (${partner.name})` : ' (Mitra)';
+      }
+      return '';
+    };
+
+    penulis.forEach((p) => {
+      if (p.id === undefined) return;
+      map.set(String(p.id), {
+        value: String(p.id),
+        label: `${p.name}${formatPartnerSuffix(p.institution)}`,
+        wa_number: p.wa_number,
+        email: p.email,
+        address: p.address,
+        institution: p.institution,
+        _pri: 0,
+      });
+    });
+
+    contacts.forEach((c) => {
+      if (c.id === undefined) return;
+      const key = String(c.id);
+      if (!map.has(key)) {
+        const isPenulisType = c.type === 'penulis' || c.type === 'both';
+        const partnerSuffix = formatPartnerSuffix(c.institution);
+        const roleSuffix = partnerSuffix || (isPenulisType ? '' : ' (Pelanggan)');
+        map.set(key, {
+          value: key,
+          label: `${c.name}${roleSuffix}`,
+          wa_number: c.wa_number,
+          email: c.email,
+          address: c.address,
+          institution: c.institution,
+          _pri: isPenulisType ? 0 : 1,
+        });
+      }
+    });
+
+    return Array.from(map.values()).sort((a, b) => (a._pri ?? 1) - (b._pri ?? 1));
+  }, [penulis, contacts, penerbit]);
 
   const penerbitOptions: SmartRelationOption[] = useMemo(
     () => penerbit.map((pub) => ({ value: String(pub.id), label: pub.name, wa_number: pub.wa_number, email: pub.email, address: pub.address })),
@@ -349,7 +391,15 @@ const NaskahOrderForm: React.FC<NaskahFormProps> = ({ initialData, onSubmit, onC
                   label="Penulis (Relasi CRM)"
                   options={penulisOptions}
                   value={penulisId ? String(penulisId) : ''}
-                  onChange={(val) => setPenulisId(val ? Number(val) : undefined)}
+                  onChange={(val, option) => {
+                    setPenulisId(val ? Number(val) : undefined);
+                    if (!penerbitId && option?.institution && typeof option.institution === 'string' && option.institution.startsWith('penerbit_id:')) {
+                      const mappedPenerbitId = Number(option.institution.replace('penerbit_id:', ''));
+                      if (Number.isFinite(mappedPenerbitId) && mappedPenerbitId > 0) {
+                        setPenerbitId(mappedPenerbitId);
+                      }
+                    }
+                  }}
                   placeholder="Ketik nama penulis..."
                   emptyMessage="Tidak ada penulis yang cocok"
                   entityLabel="Penulis"

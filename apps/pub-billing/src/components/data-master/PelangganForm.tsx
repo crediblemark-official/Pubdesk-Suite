@@ -6,6 +6,7 @@ import { TextField } from '../../ui/atoms/TextField';
 import { TextArea } from '../../ui/atoms/TextArea';
 import { Button } from '../../ui/atoms/Button';
 import { Accordion, AccordionSection } from '../../ui/molecules/Accordion';
+import { MitraPenerbitField } from '@pubhub/shared-ui';
 import { formatWhatsAppNumber } from '../../utils/format';
 
 interface PelangganFormProps {
@@ -16,7 +17,7 @@ interface PelangganFormProps {
 
 const PelangganForm: React.FC<PelangganFormProps> = ({ initialData, onSubmit, onCancel }) => {
   const { showToast } = useAppContext();
-  const { penerbit } = useDataMasterContext();
+  const { penerbit, addPenerbit } = useDataMasterContext();
 
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -37,7 +38,7 @@ const PelangganForm: React.FC<PelangganFormProps> = ({ initialData, onSubmit, on
       const typeStr = initialData.type || 'customer';
       setIsAuthor(typeStr === 'penulis' || typeStr === 'both');
       
-      const isMitraType = typeStr === 'customer_mitra' || typeStr === 'mitra';
+      const isMitraType = typeStr === 'customer_mitra' || typeStr === 'mitra' || Boolean(initialData.institution && initialData.institution.startsWith('penerbit_id:'));
       setIsMitra(isMitraType);
       
       if (isMitraType && initialData.institution && initialData.institution.startsWith('penerbit_id:')) {
@@ -119,8 +120,8 @@ const PelangganForm: React.FC<PelangganFormProps> = ({ initialData, onSubmit, on
                 />
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: isMitra ? '1fr 1fr' : '1fr', gap: '16px', alignItems: 'center' }}>
-                <div style={{ display: 'flex', gap: '20px' }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                <div style={{ display: 'flex', gap: '20px', flexWrap: 'wrap' }}>
                   <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px', color: 'var(--text-secondary)', cursor: 'pointer', userSelect: 'none' }}>
                     <input
                       type="checkbox"
@@ -143,33 +144,14 @@ const PelangganForm: React.FC<PelangganFormProps> = ({ initialData, onSubmit, on
                 </div>
 
                 {isMitra && (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                    <label style={{ fontSize: '13px', fontWeight: '500', color: 'var(--text-secondary)' }}>Mitra Penerbit</label>
-                    <select
-                      style={{
-                        width: '100%',
-                        height: '42px',
-                        padding: '10px 14px',
-                        border: '1px solid var(--border)',
-                        borderRadius: '8px',
-                        fontSize: '14px',
-                        background: 'var(--bg-card)',
-                        color: 'var(--text-primary)',
-                        outline: 'none',
-                        boxSizing: 'border-box'
-                      }}
-                      value={mitraPenerbitId}
-                      onChange={(e) => setMitraPenerbitId(e.target.value)}
-                      required
-                    >
-                      <option value="">-- Pilih Penerbit Mitra --</option>
-                      {penerbit.map((p) => (
-                        <option key={p.id} value={String(p.id)}>
-                          {p.name}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
+                  <MitraPenerbitField
+                    penerbitList={penerbit}
+                    value={mitraPenerbitId}
+                    onChange={setMitraPenerbitId}
+                    onCreatePenerbit={addPenerbit}
+                    required
+                    onNotify={showToast}
+                  />
                 )}
               </div>
 

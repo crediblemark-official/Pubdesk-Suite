@@ -7,12 +7,21 @@ import { formatPrice, formatThousand, parseThousand } from '../../../utils/forma
 import { evaluateItemFormula } from '../../../utils/invoice';
 import { SmartRelationOption, Modal } from '@pubhub/shared-ui';
 import { BulkItemsModal } from './BulkItemsModal';
-export const ItemsSection: React.FC = () => {
-  const { services, books, showToast, addService, addBook, updateService, deleteService, updateBook, deleteBook, contacts, showConfirm } = useAppContext();
+export interface ItemsSectionProps {
+  bulkModalOpen?: boolean;
+  onBulkModalOpenChange?: (open: boolean) => void;
+}
+
+export const ItemsSection: React.FC<ItemsSectionProps> = ({ bulkModalOpen, onBulkModalOpenChange }) => {
+  const { services, books, showToast, addService, addBook, updateService, deleteService, updateBook, deleteBook, contacts, addContact, showConfirm } = useAppContext();
   const penulisList = useMemo(() => {
-    return contacts.filter(c => c.type === 'penulis' || c.type === 'both');
+    return [...contacts].sort((a, b) => {
+      const aPri = a.type === 'penulis' || a.type === 'both' ? 0 : 1;
+      const bPri = b.type === 'penulis' || b.type === 'both' ? 0 : 1;
+      return aPri - bPri;
+    });
   }, [contacts]);
-  const { naskah } = useDataMasterContext();
+  const { naskah, loadPenulis } = useDataMasterContext();
   const {
     customer,
     setCustomer,
@@ -113,6 +122,36 @@ export const ItemsSection: React.FC = () => {
     return authorSearchQuery.trim() !== '' && (!selectedAuthor || selectedAuthor.name !== authorSearchQuery);
   }, [authorSearchQuery, selectedAuthor]);
 
+  const handleQuickAddAuthor = async (rawName: string, target: 'linked' | 'create' | 'editMaster') => {
+    const trimmed = rawName.trim();
+    if (!trimmed || isSaving) return;
+    setIsSaving(true);
+    try {
+      const newId = await addContact({
+        name: trimmed,
+        type: 'penulis',
+        created_at: new Date().toISOString(),
+      });
+      await loadPenulis();
+      if (target === 'linked') {
+        setLinkedBookAuthorId(String(newId));
+        setLinkedBookAuthorSearch(trimmed);
+      } else if (target === 'editMaster') {
+        setEditMasterData(prev => ({ ...prev, author_id: String(newId) }));
+        setEditMasterAuthorSearchQuery(trimmed);
+      } else {
+        setCreateFormData(prev => ({ ...prev, author_id: String(newId) }));
+        setAuthorSearchQuery(trimmed);
+      }
+      showToast('Penulis baru berhasil ditambahkan!', 'success');
+    } catch (err) {
+      console.error('Gagal menambahkan penulis baru:', err);
+      showToast('Gagal menambahkan penulis baru', 'error');
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
 
 
   const bookAndNaskahOptions = useMemo(() => {
@@ -136,7 +175,9 @@ export const ItemsSection: React.FC = () => {
 
   // State untuk edit/ubah data master layanan & karya langsung dari dropdown
   const [showEditMasterModal, setShowEditMasterModal] = useState(false);
-  const [showBulkModal, setShowBulkModal] = useState(false);
+  const [internalBulkModalOpen, setInternalBulkModalOpen] = useState(false);
+  const showBulkModal = bulkModalOpen ?? internalBulkModalOpen;
+  const setShowBulkModal = onBulkModalOpenChange ?? setInternalBulkModalOpen;
   const [editMasterType, setEditMasterType] = useState<'service' | 'book'>('service');
   const [editMasterData, setEditMasterData] = useState({
     id: 0,
@@ -155,7 +196,7 @@ export const ItemsSection: React.FC = () => {
   }, [editMasterAuthorSearchQuery, selectedEditMasterAuthor]);
 
 
-  const [titleOrder, setTitleOrder] = useState<'service_first' | 'book_first'>('service_first');
+  const titleOrder: 'service_first' | 'book_first' = 'service_first';
 
   const formatTitleOrder = (pkgName: string, bookTitle: string, order: 'service_first' | 'book_first' = titleOrder) => {
     const p = pkgName.trim();
@@ -164,42 +205,6 @@ export const ItemsSection: React.FC = () => {
       return order === 'service_first' ? `${p} - ${b}` : `${b} - ${p}`;
     }
     return p || b || '';
-  };
-
-  const toggleTitleOrder = () => {
-    const nextOrder = titleOrder === 'service_first' ? 'book_first' : 'service_first';
-    setTitleOrder(nextOrder);
-    setCreateType(nextOrder === 'service_first' ? 'service' : 'book');
-
-    let pkgName = '';
-    if (selectedServiceIdState) {
-      const s = services.find(srv => srv.id === parseInt(selectedServiceIdState));
-      if (s) pkgName = s.name;
-    } else if (linkedPackageId) {
-      const s = services.find(srv => String(srv.id) === linkedPackageId);
-      if (s) pkgName = s.name;
-    }
-
-    let bookTitle = '';
-    if (selectedBookIdState) {
-      const b = books.find(bk => bk.id === parseInt(selectedBookIdState));
-      if (b) bookTitle = b.title;
-    } else if (selectedNaskahIdState) {
-      const n = naskah.find(nk => nk.id === parseInt(selectedNaskahIdState));
-      if (n) bookTitle = n.title;
-    } else if (linkedBookId) {
-      if (linkedBookId.startsWith('book-')) {
-        const b = books.find(bk => bk.id === parseInt(linkedBookId.replace('book-', '')));
-        if (b) bookTitle = b.title;
-      } else if (linkedBookId.startsWith('naskah-')) {
-        const n = naskah.find(nk => nk.id === parseInt(linkedBookId.replace('naskah-', '')));
-        if (n) bookTitle = n.title;
-      }
-    }
-
-    if (pkgName || bookTitle) {
-      setCustomTitle(formatTitleOrder(pkgName, bookTitle, nextOrder));
-    }
   };
 
   const handleLinkPackage = (serviceId: string) => {
@@ -1503,7 +1508,7 @@ export const ItemsSection: React.FC = () => {
                               boxSizing: 'border-box'
                             }}
                           />
-                          <div style={{ flex: 1, minWidth: '140px', position: 'relative' }}>
+                          <div style={{ flex: 2, minWidth: '160px', position: 'relative' }}>
                             <input
                               type="text"
                               placeholder="Cari Penulis..."
@@ -1528,7 +1533,7 @@ export const ItemsSection: React.FC = () => {
                                 boxSizing: 'border-box'
                               }}
                             />
-                            {showLinkedBookAuthorDropdown && matchedLinkedBookAuthors.length > 0 && (
+                            {showLinkedBookAuthorDropdown && (
                               <div style={{
                                 position: 'absolute',
                                 top: '46px',
@@ -1539,7 +1544,7 @@ export const ItemsSection: React.FC = () => {
                                 borderRadius: '8px',
                                 boxShadow: '0 10px 15px -3px rgba(0, 0, 0, 0.3)',
                                 zIndex: 50,
-                                maxHeight: '180px',
+                                maxHeight: '220px',
                                 overflowY: 'auto',
                               }}>
                                 {matchedLinkedBookAuthors.map((p) => (
@@ -1560,6 +1565,21 @@ export const ItemsSection: React.FC = () => {
                                     {p.name}
                                   </div>
                                 ))}
+                                {!penulisList.some(p => p.name.trim().toLowerCase() === linkedBookAuthorSearch.trim().toLowerCase()) && (
+                                  <div
+                                    onClick={() => handleQuickAddAuthor(linkedBookAuthorSearch, 'linked')}
+                                    style={{
+                                      padding: '9px 12px',
+                                      cursor: isSaving ? 'wait' : 'pointer',
+                                      fontSize: '13px',
+                                      fontWeight: '600',
+                                      color: 'var(--accent)',
+                                      background: 'rgba(192, 28, 28, 0.05)',
+                                    }}
+                                  >
+                                    + Tambah Penulis &quot;{linkedBookAuthorSearch.trim()}&quot;
+                                  </div>
+                                )}
                               </div>
                             )}
                           </div>
@@ -1606,66 +1626,6 @@ export const ItemsSection: React.FC = () => {
               }}
               style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center', width: '100%' }}
             >
-              {/* Rolling Control: Urutan Format Nama */}
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', height: '42px' }}>
-                <span style={{ fontSize: '12px', fontWeight: '600', color: 'var(--text-secondary)', whiteSpace: 'nowrap' }}>
-                  Urutan:
-                </span>
-                <button
-                  type="button"
-                  onClick={toggleTitleOrder}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '6px',
-                    background: 'var(--bg-card)',
-                    padding: '4px 8px',
-                    borderRadius: '8px',
-                    border: '1px solid var(--border)',
-                    height: '42px',
-                    cursor: 'pointer',
-                    boxSizing: 'border-box',
-                    transition: 'all 0.2s ease',
-                    userSelect: 'none',
-                  }}
-                  title={`Urutan format: ${titleOrder === 'service_first' ? '💼 Paket dulu ➔ 📖 Karya' : '📖 Karya dulu ➔ 💼 Paket'}. Klik untuk ubah urutan (rolling).`}
-                >
-                  <div style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '4px',
-                    background: titleOrder === 'service_first' ? 'var(--accent)' : 'transparent',
-                    color: titleOrder === 'service_first' ? '#fff' : 'var(--text-secondary)',
-                    padding: '4px 8px',
-                    borderRadius: '6px',
-                    fontSize: '13px',
-                    fontWeight: '600',
-                    transition: 'all 0.2s ease',
-                  }}>
-                    <span>{titleOrder === 'service_first' ? '💼 Paket' : '📖 Karya'}</span>
-                  </div>
-
-                  <span style={{ fontSize: '13px', color: 'var(--accent)', fontWeight: 'bold', display: 'flex', alignItems: 'center' }}>
-                    🔄
-                  </span>
-
-                  <div style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '4px',
-                    background: titleOrder === 'book_first' ? 'var(--accent)' : 'transparent',
-                    color: titleOrder === 'book_first' ? '#fff' : 'var(--text-secondary)',
-                    padding: '4px 8px',
-                    borderRadius: '6px',
-                    fontSize: '13px',
-                    fontWeight: '600',
-                    transition: 'all 0.2s ease',
-                  }}>
-                    <span>{titleOrder === 'service_first' ? '📖 Karya' : '💼 Paket'}</span>
-                  </div>
-                </button>
-              </div>
-
               {/* Input nama / judul — universal search */}
               <div style={{ flex: 2, minWidth: '200px', position: 'relative' }}>
                 <input
@@ -1702,6 +1662,7 @@ export const ItemsSection: React.FC = () => {
                   style={{
                     width: '100%',
                     padding: '10px 14px',
+                    paddingRight: !hasMatches && searchQuery.trim() ? '176px' : '14px',
                     border: '1px solid var(--border)',
                     borderRadius: '8px',
                     fontSize: '14px',
@@ -1711,6 +1672,69 @@ export const ItemsSection: React.FC = () => {
                     boxSizing: 'border-box',
                   }}
                 />
+
+                {/* Switch target simpan (Layanan / Karya) — di dalam field, hanya saat item baru */}
+                {!hasMatches && searchQuery.trim() && (
+                  <div
+                    style={{
+                      position: 'absolute',
+                      right: '5px',
+                      top: '50%',
+                      transform: 'translateY(-50%)',
+                      zIndex: 2,
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '2px',
+                      height: '32px',
+                      padding: '2px',
+                      borderRadius: '6px',
+                      background: 'var(--bg-panel)',
+                      border: '1px solid var(--border)',
+                      boxSizing: 'border-box',
+                    }}
+                    title="Simpan item baru sebagai"
+                  >
+                    {(
+                      [
+                        { type: 'service' as const, label: '💼 Layanan' },
+                        { type: 'book' as const, label: '📖 Karya' },
+                      ]
+                    ).map((opt) => {
+                      const active = createType === opt.type;
+                      return (
+                        <button
+                          key={opt.type}
+                          type="button"
+                          onClick={() => {
+                            if (createType === opt.type) return;
+                            setCreateType(opt.type);
+                            setCreateFormData((prev) => {
+                              const text = prev.name || prev.title;
+                              return opt.type === 'service'
+                                ? { ...prev, name: text, title: '' }
+                                : { ...prev, title: text, name: '' };
+                            });
+                          }}
+                          style={{
+                            border: 'none',
+                            borderRadius: '4px',
+                            padding: '0 9px',
+                            height: '26px',
+                            fontSize: '12px',
+                            fontWeight: 600,
+                            cursor: 'pointer',
+                            background: active ? 'var(--accent)' : 'transparent',
+                            color: active ? '#ffffff' : 'var(--text-secondary)',
+                            whiteSpace: 'nowrap',
+                            transition: 'all 0.15s ease',
+                          }}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
 
                 {/* Dropdown Suggestions Overlay */}
                 {hasMatches && (
@@ -1807,7 +1831,8 @@ export const ItemsSection: React.FC = () => {
 
               {!hasMatches && searchQuery.trim() ? (
                 // Tidak ada match — tampilkan extra fields + tombol simpan
-                createType === 'service' ? (
+                <>
+                  {createType === 'service' ? (
                   <>
                     <input
                       type="text"
@@ -1871,7 +1896,7 @@ export const ItemsSection: React.FC = () => {
                         boxSizing: 'border-box',
                       }}
                     />
-                    <div style={{ flex: 1, minWidth: '140px', position: 'relative' }}>
+                    <div style={{ flex: 2, minWidth: '160px', position: 'relative' }}>
                       <input
                         type="text"
                         placeholder="Cari Penulis..."
@@ -1896,7 +1921,7 @@ export const ItemsSection: React.FC = () => {
                           boxSizing: 'border-box',
                         }}
                       />
-                      {showAuthorDropdown && matchedAuthors.length > 0 && (
+                      {showAuthorDropdown && (
                         <div style={{
                           position: 'absolute',
                           top: '46px',
@@ -1907,7 +1932,7 @@ export const ItemsSection: React.FC = () => {
                           borderRadius: '8px',
                           boxShadow: '0 10px 15px -3px rgba(0, 0, 0, 0.3)',
                           zIndex: 50,
-                          maxHeight: '180px',
+                          maxHeight: '220px',
                           overflowY: 'auto',
                         }}>
                           {matchedAuthors.map((p) => (
@@ -1931,6 +1956,21 @@ export const ItemsSection: React.FC = () => {
                               👤 {p.name}
                             </div>
                           ))}
+                          {!penulisList.some(p => p.name.trim().toLowerCase() === authorSearchQuery.trim().toLowerCase()) && (
+                            <div
+                              onClick={() => handleQuickAddAuthor(authorSearchQuery, 'create')}
+                              style={{
+                                padding: '9px 12px',
+                                cursor: isSaving ? 'wait' : 'pointer',
+                                fontSize: '13px',
+                                fontWeight: '600',
+                                color: 'var(--accent)',
+                                background: 'rgba(192, 28, 28, 0.05)',
+                              }}
+                            >
+                              + Tambah Penulis &quot;{authorSearchQuery.trim()}&quot;
+                            </div>
+                          )}
                         </div>
                       )}
                     </div>
@@ -1943,7 +1983,8 @@ export const ItemsSection: React.FC = () => {
                       {isSaving ? 'Menyimpan...' : 'Simpan'}
                     </button>
                   </>
-                )
+                )}
+                </>
               ) : null}
             </form>
           </>
@@ -2069,7 +2110,7 @@ export const ItemsSection: React.FC = () => {
               className="btn-primary"
               type="submit"
               style={{
-                flex: 2,
+                flex: 1,
                 height: '42px',
                 display: 'flex',
                 alignItems: 'center',
@@ -2081,26 +2122,6 @@ export const ItemsSection: React.FC = () => {
               }}
             >
               + Tambah Item
-            </button>
-            <button
-              className="btn-secondary"
-              type="button"
-              onClick={() => setShowBulkModal(true)}
-              style={{
-                flex: 1,
-                height: '42px',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: '6px',
-                fontSize: '13px',
-                fontWeight: '600',
-                borderRadius: '8px',
-                whiteSpace: 'nowrap',
-                boxSizing: 'border-box'
-              }}
-            >
-              📋 Input Massal
             </button>
           </div>
         ) : (
@@ -2445,7 +2466,7 @@ export const ItemsSection: React.FC = () => {
                   height: '42px',
                 }}
               />
-              {showEditMasterAuthorDropdown && matchedEditMasterAuthors.length > 0 && (
+              {showEditMasterAuthorDropdown && (
                 <div style={{
                   position: 'absolute',
                   top: '64px',
@@ -2456,7 +2477,7 @@ export const ItemsSection: React.FC = () => {
                   borderRadius: '8px',
                   boxShadow: '0 10px 15px -3px rgba(0, 0, 0, 0.3)',
                   zIndex: 50,
-                  maxHeight: '180px',
+                  maxHeight: '220px',
                   overflowY: 'auto',
                 }}>
                   {matchedEditMasterAuthors.map((p) => (
@@ -2480,6 +2501,21 @@ export const ItemsSection: React.FC = () => {
                       👤 {p.name}
                     </div>
                   ))}
+                  {!penulisList.some(p => p.name.trim().toLowerCase() === editMasterAuthorSearchQuery.trim().toLowerCase()) && (
+                    <div
+                      onClick={() => handleQuickAddAuthor(editMasterAuthorSearchQuery, 'editMaster')}
+                      style={{
+                        padding: '9px 12px',
+                        cursor: isSaving ? 'wait' : 'pointer',
+                        fontSize: '13px',
+                        fontWeight: '600',
+                        color: 'var(--accent)',
+                        background: 'rgba(192, 28, 28, 0.05)',
+                      }}
+                    >
+                      + Tambah Penulis &quot;{editMasterAuthorSearchQuery.trim()}&quot;
+                    </div>
+                  )}
                 </div>
               )}
             </div>

@@ -16,8 +16,8 @@ import { findBestDuplicate, formatDuplicateReason } from '@pubhub/shared-utils';
 
 const TaskFormPage: React.FC = () => {
   const { currentUser } = useAuth();
-  const { showToast, setActiveModule, selectedTaskId, appState, contacts, addContact } = useAppContext();
-  const { naskah, addNaskah, tim } = useDataMasterContext();
+  const { showToast, setActiveModule, selectedTaskId, appState, contacts, addContact, books } = useAppContext();
+  const { naskah, addNaskah, tim, addTim, penerbit } = useDataMasterContext();
   const { addTask, updateTask, tasks } = useWorkflowContext();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [expandedSection, setExpandedSection] = useState<number | null>(1);
@@ -59,6 +59,9 @@ const TaskFormPage: React.FC = () => {
     reason: string;
   } | null>(null);
 
+  const [timCreateForm, setTimCreateForm] = useState({ name: '', role: 'Editor', department: '' });
+  const [isCreatingTim, setIsCreatingTim] = useState(false);
+
   const statusOptions = [
     { value: 'Belum Mulai', label: 'Belum Mulai' },
     { value: 'Proses', label: 'Proses' },
@@ -75,25 +78,43 @@ const TaskFormPage: React.FC = () => {
     { value: 'Urgent', label: 'Urgent' }
   ];
 
+  const combinedNaskahAndBooks = useMemo(() => {
+    const seenTitles = new Set<string>();
+    const items: Array<{ value: string; label: string; penulis_id?: number }> = naskah.map((n) => {
+      seenTitles.add(n.title.trim().toLowerCase());
+      return {
+        value: String(n.id),
+        label: `${n.title} (${n.naskah_id_code || `ID: ${n.id}`})`,
+        penulis_id: n.penulis_id,
+      };
+    });
+
+    books.forEach((b) => {
+      if (b.id === undefined) return;
+      const key = b.title.trim().toLowerCase();
+      if (!seenTitles.has(key)) {
+        seenTitles.add(key);
+        items.push({
+          value: `book:${b.id}`,
+          label: `${b.title} (Karya Billing)`,
+          penulis_id: b.author_id,
+        });
+      }
+    });
+
+    return items;
+  }, [naskah, books]);
+
   const filteredNaskahOptions = useMemo(() => {
-    let list = naskah;
     if (selectedCustomerId) {
-      list = naskah.filter(n => n.penulis_id === Number(selectedCustomerId));
+      return combinedNaskahAndBooks.filter((item) => item.penulis_id === Number(selectedCustomerId));
     }
-    return list.map(n => ({
-      value: String(n.id),
-      label: `${n.title} (${n.naskah_id_code || `ID: ${n.id}`})`,
-      penulis_id: n.penulis_id
-    }));
-  }, [naskah, selectedCustomerId]);
+    return combinedNaskahAndBooks;
+  }, [combinedNaskahAndBooks, selectedCustomerId]);
 
   const allNaskahOptions: SmartRelationOption[] = useMemo(() => {
-    return naskah.map(n => ({
-      value: String(n.id),
-      label: `${n.title} (${n.naskah_id_code || `ID: ${n.id}`})`,
-      penulis_id: n.penulis_id
-    }));
-  }, [naskah]);
+    return combinedNaskahAndBooks;
+  }, [combinedNaskahAndBooks]);
 
   const contactOptions: SmartRelationOption[] = useMemo(() => {
     // Deduplicate berdasarkan wa_number atau email untuk cegah duplikat data
@@ -106,22 +127,31 @@ const TaskFormPage: React.FC = () => {
         seen.add(key);
         return true;
       })
-      .map((c) => ({
-        value: String(c.id),
-        label: `${c.name} (${
+      .map((c) => {
+        let roleDesc =
           c.type === 'both' ? 'Penulis & Pelanggan' :
           c.type === 'penulis' ? 'Penulis' :
-          // Handle alias 'customer' = 'pelanggan'
-          'Pelanggan'
-        })`,
-        wa_number: c.wa_number,
-        email: c.email,
-        isPenulis: c.type === 'penulis' || c.type === 'both',
-      }));
-  }, [contacts]);
+          'Pelanggan';
+
+        if (c.institution && c.institution.startsWith('penerbit_id:')) {
+          const pId = Number(c.institution.replace('penerbit_id:', ''));
+          const partner = penerbit.find((pub) => pub.id === pId);
+          const partnerName = partner ? partner.name : 'Mitra';
+          roleDesc = c.type === 'penulis' ? `Penulis / ${partnerName}` : `Pelanggan ${partnerName}`;
+        }
+
+        return {
+          value: String(c.id),
+          label: `${c.name} (${roleDesc})`,
+          wa_number: c.wa_number,
+          email: c.email,
+          isPenulis: c.type === 'penulis' || c.type === 'both',
+        };
+      });
+  }, [contacts, penerbit]);
 
   const penulisOptionsFiltered: SmartRelationOption[] = useMemo(
-    () => contactOptions.filter(o => o.isPenulis),
+    () => [...contactOptions].sort((a, b) => (a.isPenulis ? 0 : 1) - (b.isPenulis ? 0 : 1)),
     [contactOptions]
   );
 
@@ -242,25 +272,41 @@ const TaskFormPage: React.FC = () => {
     }
   };
 
-  // Otomatis set pelanggan jika naskah dipilih
+  // Otomatis set pelanggan jika naskah/karya dipilih
   useEffect(() => {
     if (naskahId) {
-      const selected = naskah.find(n => n.id === Number(naskahId));
-      if (selected?.penulis_id) {
-        setSelectedCustomerId(String(selected.penulis_id));
+      if (naskahId.startsWith('book:')) {
+        const bookId = Number(naskahId.replace('book:', ''));
+        const selectedBook = books.find((b) => b.id === bookId);
+        if (selectedBook?.author_id) {
+          setSelectedCustomerId(String(selectedBook.author_id));
+        }
+      } else {
+        const selected = naskah.find(n => n.id === Number(naskahId));
+        if (selected?.penulis_id) {
+          setSelectedCustomerId(String(selected.penulis_id));
+        }
       }
     }
-  }, [naskahId, naskah]);
+  }, [naskahId, naskah, books]);
 
-  // Reset naskahId jika pelanggan berubah dan naskah yang terpilih tidak cocok dengan pelanggan tersebut
+  // Reset naskahId jika pelanggan berubah dan naskah/karya yang terpilih tidak cocok dengan pelanggan tersebut
   useEffect(() => {
     if (naskahId && selectedCustomerId) {
-      const selected = naskah.find(n => n.id === Number(naskahId));
-      if (selected && selected.penulis_id !== Number(selectedCustomerId)) {
-        setNaskahId('');
+      if (naskahId.startsWith('book:')) {
+        const bookId = Number(naskahId.replace('book:', ''));
+        const selectedBook = books.find((b) => b.id === bookId);
+        if (selectedBook && selectedBook.author_id !== Number(selectedCustomerId)) {
+          setNaskahId('');
+        }
+      } else {
+        const selected = naskah.find(n => n.id === Number(naskahId));
+        if (selected && selected.penulis_id !== Number(selectedCustomerId)) {
+          setNaskahId('');
+        }
       }
     }
-  }, [selectedCustomerId, naskahId, naskah]);
+  }, [selectedCustomerId, naskahId, naskah, books]);
 
   // Load task data if in edit mode
   useEffect(() => {
@@ -299,7 +345,6 @@ const TaskFormPage: React.FC = () => {
         showToast('Pilih naskah atau daftarkan judul baru terlebih dahulu!', 'error');
         return;
       }
-      const finalNaskahId = naskahId;
 
       const customSteps = customStepsInput
         .split(',')
@@ -315,6 +360,32 @@ const TaskFormPage: React.FC = () => {
 
       setIsSubmitting(true);
       try {
+        let finalNaskahId = naskahId;
+        if (naskahId.startsWith('book:')) {
+          const bookId = Number(naskahId.replace('book:', ''));
+          const selectedBook = books.find((b) => b.id === bookId);
+          if (!selectedBook) {
+            showToast('Karya yang dipilih tidak ditemukan!', 'error');
+            return;
+          }
+          const existingNaskah = naskah.find(
+            (n) => n.title.trim().toLowerCase() === selectedBook.title.trim().toLowerCase()
+          );
+          if (existingNaskah?.id) {
+            finalNaskahId = String(existingNaskah.id);
+          } else {
+            const createdNaskahId = await addNaskah({
+              title: selectedBook.title.trim(),
+              penulis_id: selectedBook.author_id || undefined,
+              order_type: 'Baru',
+              copies: 0,
+              status: 'Sedang Dikerjakan',
+              genre: 'Karya',
+            });
+            finalNaskahId = String(createdNaskahId);
+          }
+        }
+
         let successCount = 0;
         // Loop secara serial berurutan agar database SQLite tidak race condition / locked
         for (const step of allSteps) {
@@ -861,10 +932,80 @@ const TaskFormPage: React.FC = () => {
                       }
                     }}
                     placeholder="Cari anggota tim..."
-                    emptyMessage="Tidak ada tim yang cocok"
+                    emptyMessage="Tim belum ada. Klik '+ Tim Baru' untuk menambahkan"
                     entityLabel="Tim"
                     fullWidth
-                    allowCreate={false}
+                    inlineCreate
+                    onSearchChange={(q) => {
+                      setTimCreateForm((prev) => ({ ...prev, name: q }));
+                    }}
+                    renderCreateForm={({ onSave, onCancel }) => (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                        <input
+                          type="text"
+                          placeholder="Nama anggota tim *"
+                          value={timCreateForm.name}
+                          onChange={(e) => setTimCreateForm((prev) => ({ ...prev, name: e.target.value }))}
+                          autoFocus
+                          style={{ width: '100%', padding: '10px 14px', border: '1px solid var(--border)', borderRadius: '8px', fontSize: '14px', background: 'var(--bg-card)', color: 'var(--text-primary)', boxSizing: 'border-box' }}
+                        />
+                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
+                          <input
+                            type="text"
+                            placeholder="Peran / Jabatan (mis. Editor)"
+                            value={timCreateForm.role}
+                            onChange={(e) => setTimCreateForm((prev) => ({ ...prev, role: e.target.value }))}
+                            style={{ width: '100%', padding: '10px 14px', border: '1px solid var(--border)', borderRadius: '8px', fontSize: '14px', background: 'var(--bg-card)', color: 'var(--text-primary)', boxSizing: 'border-box' }}
+                          />
+                          <input
+                            type="text"
+                            placeholder="Divisi (opsional)"
+                            value={timCreateForm.department}
+                            onChange={(e) => setTimCreateForm((prev) => ({ ...prev, department: e.target.value }))}
+                            style={{ width: '100%', padding: '10px 14px', border: '1px solid var(--border)', borderRadius: '8px', fontSize: '14px', background: 'var(--bg-card)', color: 'var(--text-primary)', boxSizing: 'border-box' }}
+                          />
+                        </div>
+                        <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end' }}>
+                          <button className="btn-secondary" type="button" onClick={onCancel} disabled={isCreatingTim}>
+                            Batal
+                          </button>
+                          <button
+                            className="btn-primary"
+                            type="button"
+                            disabled={isCreatingTim}
+                            onClick={async () => {
+                              const trimmedName = timCreateForm.name.trim();
+                              if (!trimmedName) {
+                                showToast('Nama anggota tim wajib diisi!', 'error');
+                                return;
+                              }
+                              setIsCreatingTim(true);
+                              try {
+                                const newId = await addTim({
+                                  name: trimmedName,
+                                  role: timCreateForm.role.trim() || 'Editor',
+                                  department: timCreateForm.department.trim() || undefined,
+                                  is_active: 1,
+                                  weekly_target: 0,
+                                });
+                                setAssignedTeamId(String(newId));
+                                setPicName(trimmedName);
+                                setTimCreateForm({ name: '', role: 'Editor', department: '' });
+                                showToast('Anggota tim berhasil ditambahkan!', 'success');
+                                onSave({ id: newId });
+                              } catch (err) {
+                                console.error('Gagal menambah tim:', err);
+                                showToast('Gagal menambahkan anggota tim!', 'error');
+                              } finally {
+                                setIsCreatingTim(false);
+                              }
+                            }}
+                          >
+                            {isCreatingTim ? 'Menyimpan...' : 'Simpan'}
+                          </button>
+                        </div>
+                      </div>
+                    )}
                   />
 
                   <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>

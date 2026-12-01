@@ -11,7 +11,7 @@
     },
     "apps/pub-admin": {
       "name": "pub-admin",
-      "version": "0.1.0",
+      "version": "0.1.33",
       "dependencies": {
         "@pubhub/shared-types": "workspace:*",
         "@pubhub/shared-ui": "workspace:*",
@@ -36,7 +36,7 @@
     },
     "apps/pub-billing": {
       "name": "pub-billing",
-      "version": "0.1.0",
+      "version": "0.1.33",
       "dependencies": {
         "@pubhub/shared-types": "workspace:*",
         "@pubhub/shared-ui": "workspace:*",
@@ -61,7 +61,7 @@
     },
     "apps/pub-files": {
       "name": "pub-files",
-      "version": "0.1.0",
+      "version": "0.1.33",
       "dependencies": {
         "@pubhub/shared-types": "workspace:*",
         "@pubhub/shared-ui": "workspace:*",
@@ -86,7 +86,7 @@
     },
     "apps/pub-ops": {
       "name": "pub-ops",
-      "version": "0.1.0",
+      "version": "0.1.33",
       "dependencies": {
         "@pubhub/shared-types": "workspace:*",
         "@pubhub/shared-ui": "workspace:*",
@@ -111,11 +111,11 @@
     },
     "packages/shared-types": {
       "name": "@pubhub/shared-types",
-      "version": "0.1.0",
+      "version": "0.1.33",
     },
     "packages/shared-ui": {
       "name": "@pubhub/shared-ui",
-      "version": "0.1.0",
+      "version": "0.1.33",
       "dependencies": {
         "@tauri-apps/api": "^2.0.0",
       },
@@ -131,7 +131,7 @@
     },
     "packages/shared-utils": {
       "name": "@pubhub/shared-utils",
-      "version": "0.1.0",
+      "version": "0.1.33",
       "dependencies": {
         "@tauri-apps/api": "^2.0.0",
         "html2canvas": "^1.4.1",

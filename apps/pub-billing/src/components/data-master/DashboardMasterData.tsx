@@ -10,7 +10,7 @@ const CARDS_CONFIG = [
 const DashboardMasterData: React.FC = () => {
   const { contacts, services, invoices, setActiveModule } = useAppContext();
 
-  const pelanggan = useMemo(() => contacts.filter(c => c.type === 'customer'), [contacts]);
+  const pelanggan = useMemo(() => contacts.filter(c => ['customer', 'customer_mitra', 'mitra', 'both'].includes(c.type)), [contacts]);
 
   const counts = useMemo(() => ({
     pelanggan: pelanggan.length,

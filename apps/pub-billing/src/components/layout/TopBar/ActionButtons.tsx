@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useFileState } from '../../../contexts/FileContext';
 import { useAppContext } from '../../../contexts/AppContext';
+import { useDataMasterContext } from '../../../contexts/DataMasterContext';
 
 interface ActionButtonsProps {
   activeModule?: string;
@@ -20,6 +21,7 @@ export const ActionButtons: React.FC<ActionButtonsProps> = ({ activeModule }) =>
     loadInvoices,
     loadServices
   } = useAppContext();
+  const { loadPenulis, loadPenerbit, loadNaskah } = useDataMasterContext();
 
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -35,6 +37,9 @@ export const ActionButtons: React.FC<ActionButtonsProps> = ({ activeModule }) =>
         loadContacts(),
         loadServices(),
         loadBooks(),
+        loadPenulis(),
+        loadPenerbit(),
+        loadNaskah(),
       ]);
       showToast('Data invoice & master berhasil disegarkan!', 'success');
     } catch (err) {

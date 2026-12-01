@@ -14,17 +14,37 @@ interface NaskahPreviewPanelProps {
 const NaskahPreviewPanel: React.FC<NaskahPreviewPanelProps> = ({ naskahId }) => {
   const { naskah, penulis, penerbit, legalitas } = useDataMasterContext();
   const { tasks, setSelectedTaskId } = useWorkflowContext();
-  const { setActiveModule, setRightPanelVisible } = useAppContext();
+  const { setActiveModule, setRightPanelVisible, books, contacts } = useAppContext();
 
   const naskahData = useMemo(() => {
     if (!naskahId) return null;
+    if (naskahId >= 1000000) {
+      const bookId = naskahId - 1000000;
+      const b = books.find((item) => item.id === bookId);
+      if (!b) return null;
+      return {
+        id: naskahId,
+        title: b.title,
+        penulis_id: b.author_id,
+        order_type: 'Karya / Buku',
+        copies: 0,
+        book_size: b.weight_grams ? `${b.weight_grams}g` : '-',
+        status: 'Selesai',
+        genre: 'Karya',
+        created_at: b.created_at || '',
+        naskah_id_code: b.isbn ? `ISBN: ${b.isbn}` : `BOOK-${b.id}`,
+      };
+    }
     return naskah.find((n) => n.id === naskahId) || null;
-  }, [naskah, naskahId]);
+  }, [naskah, books, naskahId]);
 
   const penulisData = useMemo(() => {
     if (!naskahData?.penulis_id) return null;
-    return penulis.find((p) => p.id === naskahData.penulis_id) || null;
-  }, [naskahData, penulis]);
+    const foundPenulis = penulis.find((p) => p.id === naskahData.penulis_id);
+    if (foundPenulis) return foundPenulis;
+    const foundContact = contacts.find((c) => c.id === naskahData.penulis_id);
+    return foundContact || null;
+  }, [naskahData, penulis, contacts]);
 
   const penerbitData = useMemo(() => {
     if (!naskahData?.penerbit_id) return null;

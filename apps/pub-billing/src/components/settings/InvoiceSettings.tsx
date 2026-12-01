@@ -21,12 +21,12 @@ const InvoiceSettings: React.FC = () => {
   const form = useInvoiceSettingsForm();
 
   const renderAccordionSection = (index: number, title: string, component: React.ReactNode) => {
-    const isOpen = form.expandedSection === index;
+    const isOpen = form.expandedSection.includes(index);
     return (
       <div style={{ border: '1px solid var(--border)', borderRadius: '8px', overflow: 'hidden', background: 'var(--bg-card)', marginBottom: '8px' }}>
         <button
           type="button"
-          onClick={() => form.setExpandedSection(isOpen ? null : index)}
+          onClick={() => form.setExpandedSection((prev) => prev.includes(index) ? prev.filter((i) => i !== index) : [...prev, index])}
           style={{
             width: '100%',
             display: 'flex',

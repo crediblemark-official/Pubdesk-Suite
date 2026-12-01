@@ -190,7 +190,7 @@ const PelangganManager: React.FC<PelangganManagerProps> = ({ searchQuery = '' })
   }, [directAddNewModule]);
 
   // Ambil hanya pelanggan (type === 'customer')
-  const pelanggan = contacts.filter(c => c.type === 'customer');
+  const pelanggan = contacts.filter(c => ['customer', 'customer_mitra', 'mitra', 'both'].includes(c.type));
   const reviewCount = pelanggan.filter(p => p.needs_review === 1).length;
 
   // Filter & Search

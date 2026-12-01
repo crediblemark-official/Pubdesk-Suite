@@ -1,5 +1,6 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { invoke } from '@tauri-apps/api/core';
+import { listen } from '@tauri-apps/api/event';
 import { Modal } from '../../../ui/molecules/Modal';
 
 interface WorkSessionTimerProps {
@@ -14,11 +15,17 @@ export const WorkSessionTimer: React.FC<WorkSessionTimerProps> = ({ showToast, o
   const [showNoteModal, setShowNoteModal] = useState(false);
   const [sessionNote, setSessionNote] = useState('');
 
-  // Load active session on mount
+  const lastRefreshRef = useRef<number>(0);
+
+  // Load active session on mount and sync when window regains focus
   useEffect(() => {
+    let mounted = true;
+    let unlistenFocus: (() => void) | undefined;
+
     const fetchActiveSession = async () => {
       try {
         const session = await invoke<any>('get_active_work_session');
+        if (!mounted) return;
         if (session) {
           setActiveSession(session);
           setIsTimerRunning(true);
@@ -28,14 +35,54 @@ export const WorkSessionTimer: React.FC<WorkSessionTimerProps> = ({ showToast, o
           const elapsed = Math.max(0, Math.floor((now - startTime) / 1000));
           setTimerSeconds(elapsed);
         } else {
+          setActiveSession(null);
+          setIsTimerRunning(false);
+          setTimerSeconds(0);
           onSessionChange?.(false);
         }
       } catch (err) {
         console.error('Gagal memuat sesi kerja aktif:', err);
-        onSessionChange?.(false);
+        if (mounted) onSessionChange?.(false);
       }
     };
-    fetchActiveSession();
+
+    const refreshSession = () => {
+      const now = Date.now();
+      if (now - lastRefreshRef.current < 800) return;
+      lastRefreshRef.current = now;
+      fetchActiveSession();
+    };
+
+    refreshSession();
+
+    const handleVisibility = () => {
+      if (!document.hidden) refreshSession();
+    };
+
+    window.addEventListener('focus', refreshSession);
+    document.addEventListener('visibilitychange', handleVisibility);
+
+    (async () => {
+      try {
+        const unlisten = await listen('app-focused', () => {
+          refreshSession();
+        });
+        if (mounted) {
+          unlistenFocus = unlisten;
+        } else {
+          unlisten();
+        }
+      } catch {
+        // Ignore outside Tauri runtime
+      }
+    })();
+
+    return () => {
+      mounted = false;
+      window.removeEventListener('focus', refreshSession);
+      document.removeEventListener('visibilitychange', handleVisibility);
+      if (unlistenFocus) unlistenFocus();
+    };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

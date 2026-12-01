@@ -7,7 +7,7 @@ import { TimelineTracker } from '@pubhub/shared-ui';
 const PelangganPreviewPanel: React.FC = () => {
   const { contacts, selectedCustomerId, setRightPanelVisible, invoices } = useAppContext();
 
-  const data = contacts.find(c => c.id === selectedCustomerId && c.type === 'customer');
+  const data = contacts.find(c => c.id === selectedCustomerId && ['customer', 'customer_mitra', 'mitra', 'both'].includes(c.type));
 
   // Hitung riwayat invoice dan total tagihan untuk pelanggan ini
   const { customerInvoices, totalBilling } = useMemo(() => {

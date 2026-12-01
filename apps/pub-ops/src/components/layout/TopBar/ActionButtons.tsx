@@ -14,6 +14,7 @@ export const ActionButtons: React.FC<ActionButtonsProps> = ({ activeModule }) =>
     showToast,
     loadContacts,
     loadServices,
+    loadBooks,
     services,
     rightPanelVisible,
     setRightPanelVisible,
@@ -53,6 +54,7 @@ export const ActionButtons: React.FC<ActionButtonsProps> = ({ activeModule }) =>
         loadTasks(),
         loadContacts(),
         loadServices(),
+        loadBooks(),
       ]);
       showToast('Data produksi & CRM berhasil disegarkan!', 'success');
     } catch (err) {

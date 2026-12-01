@@ -1,5 +1,6 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { invoke } from '@tauri-apps/api/core';
+import { listen } from '@tauri-apps/api/event';
 import type { ActivityLogEntry } from '../../types/data-master.types';
 import { useAuth } from '../../contexts/AuthContext';
 
@@ -71,9 +72,11 @@ export default function ActivityLog() {
     performedBy: '',
   });
 
-  const loadLogs = useCallback(async () => {
+  const lastRefreshRef = useRef<number>(0);
+
+  const fetchLogs = useCallback(async (silent = false) => {
     try {
-      setLoading(true);
+      if (!silent) setLoading(true);
       const [logsData, sessionsData] = await Promise.all([
         invoke<ActivityLogEntry[]>('get_activity_log', { limit: 500 }),
         invoke<WorkSession[]>('get_work_sessions', { limit: 500 })
@@ -83,13 +86,54 @@ export default function ActivityLog() {
     } catch (e) {
       console.error('Gagal memuat activity log & sesi kerja:', e);
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, []);
 
+  const loadLogs = useCallback(() => fetchLogs(false), [fetchLogs]);
+
   useEffect(() => {
+    let mounted = true;
+    let unlistenFocus: (() => void) | undefined;
+
     loadLogs();
-  }, [loadLogs]);
+
+    const refreshLogs = () => {
+      const now = Date.now();
+      if (now - lastRefreshRef.current < 800) return;
+      lastRefreshRef.current = now;
+      fetchLogs(true);
+    };
+
+    const handleVisibility = () => {
+      if (!document.hidden) refreshLogs();
+    };
+
+    window.addEventListener('focus', refreshLogs);
+    document.addEventListener('visibilitychange', handleVisibility);
+
+    (async () => {
+      try {
+        const unlisten = await listen('app-focused', () => {
+          refreshLogs();
+        });
+        if (mounted) {
+          unlistenFocus = unlisten;
+        } else {
+          unlisten();
+        }
+      } catch {
+        // Ignore outside Tauri runtime
+      }
+    })();
+
+    return () => {
+      mounted = false;
+      window.removeEventListener('focus', refreshLogs);
+      document.removeEventListener('visibilitychange', handleVisibility);
+      if (unlistenFocus) unlistenFocus();
+    };
+  }, [loadLogs, fetchLogs]);
 
   // Daftar unik karyawan dari log
   const uniquePerformers = useMemo(() => {

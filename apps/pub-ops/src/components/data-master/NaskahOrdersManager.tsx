@@ -28,6 +28,9 @@ const NaskahOrdersManager: React.FC<NaskahOrdersManagerProps> = ({ searchQuery =
   const { naskah, penulis, penerbit, addNaskah, updateNaskah, deleteNaskah } = useDataMasterContext();
   const { 
     books,
+    updateBook,
+    deleteBook,
+    contacts,
     showConfirm, 
     showToast, 
     setSelectedNaskahId, 
@@ -304,7 +307,9 @@ const NaskahOrdersManager: React.FC<NaskahOrdersManagerProps> = ({ searchQuery =
   const getPenulisName = (id?: number) => {
     if (!id) return '-';
     const found = penulis.find((p) => p.id === id);
-    return found ? found.name : `Penulis #${id}`;
+    if (found) return found.name;
+    const foundContact = contacts.find((c) => c.id === id);
+    return foundContact ? foundContact.name : `Penulis #${id}`;
   };
 
   const getPenerbitName = (id?: number) => {
@@ -336,7 +341,7 @@ const NaskahOrdersManager: React.FC<NaskahOrdersManagerProps> = ({ searchQuery =
       return matchSearch && matchStatus && matchGenre;
     });
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [allBukuNaskah, searchQuery, activeStatuses, genreFilter, penulis, penerbit]);
+  }, [allBukuNaskah, searchQuery, activeStatuses, genreFilter, penulis, penerbit, contacts]);
 
   // Hitung per-status untuk badge info
   const statusCounts = useMemo(() => {
@@ -385,7 +390,11 @@ const NaskahOrdersManager: React.FC<NaskahOrdersManagerProps> = ({ searchQuery =
       type: 'danger',
       onConfirm: async () => {
         try {
-          await deleteNaskah(id);
+          if (id >= 1000000) {
+            await deleteBook(id - 1000000);
+          } else {
+            await deleteNaskah(id);
+          }
           showToast('Data naskah berhasil dihapus!', 'success');
         } catch (err) {
           console.error(err);
@@ -426,7 +435,22 @@ const NaskahOrdersManager: React.FC<NaskahOrdersManagerProps> = ({ searchQuery =
 
   const handleFormSubmit = async (data: Omit<Naskah, 'created_at' | 'id'> & { id?: number }) => {
     try {
-      if (data.id) {
+      if (data.id && data.id >= 1000000) {
+        const bookId = data.id - 1000000;
+        const originalBook = books.find((b) => b.id === bookId);
+        if (originalBook) {
+          const cleanIsbn = data.naskah_id_code && data.naskah_id_code.startsWith('ISBN:')
+            ? data.naskah_id_code.replace(/^ISBN:\s*/i, '').trim()
+            : originalBook.isbn;
+          await updateBook({
+            ...originalBook,
+            title: data.title,
+            author_id: data.penulis_id,
+            isbn: cleanIsbn,
+          });
+          showToast('Data karya / buku berhasil diperbarui!', 'success');
+        }
+      } else if (data.id) {
         const original = naskah.find((o) => o.id === data.id);
         if (original) {
           await updateNaskah({ ...original, ...data } as Naskah);

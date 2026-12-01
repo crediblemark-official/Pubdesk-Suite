@@ -1,5 +1,6 @@
-import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef, ReactNode } from 'react';
 import { invoke } from '@tauri-apps/api/core';
+import { listen } from '@tauri-apps/api/event';
 import { Task, TaskHistory, TaskBlocker, TaskApproval } from '../types/workflow.types';
 
 interface WorkflowContextType {
@@ -167,12 +168,55 @@ export const WorkflowProvider: React.FC<{ children: ReactNode; isDbInitialized: 
     }
   };
 
+  const lastRefreshRef = useRef<number>(0);
+
   // Muat tasks hanya setelah DB benar-benar siap untuk menghindari
   // pemanggilan invoke sebelum database terinisialisasi.
   useEffect(() => {
-    if (isDbInitialized) {
+    if (!isDbInitialized) return;
+    let mounted = true;
+    let unlistenFocus: (() => void) | undefined;
+
+    const refreshWorkflow = () => {
+      const now = Date.now();
+      if (now - lastRefreshRef.current < 800) return;
+      lastRefreshRef.current = now;
       loadTasks();
-    }
+      loadTaskHistories();
+      loadTaskBlockers();
+      loadTaskApprovals();
+    };
+
+    refreshWorkflow();
+
+    const handleVisibility = () => {
+      if (!document.hidden) refreshWorkflow();
+    };
+
+    window.addEventListener('focus', refreshWorkflow);
+    document.addEventListener('visibilitychange', handleVisibility);
+
+    (async () => {
+      try {
+        const unlisten = await listen('app-focused', () => {
+          refreshWorkflow();
+        });
+        if (mounted) {
+          unlistenFocus = unlisten;
+        } else {
+          unlisten();
+        }
+      } catch {
+        // Ignore outside Tauri runtime
+      }
+    })();
+
+    return () => {
+      mounted = false;
+      window.removeEventListener('focus', refreshWorkflow);
+      document.removeEventListener('visibilitychange', handleVisibility);
+      if (unlistenFocus) unlistenFocus();
+    };
   }, [isDbInitialized]);
 
   return (

@@ -1,5 +1,6 @@
-import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef, ReactNode } from 'react';
 import { invoke } from '@tauri-apps/api/core';
+import { listen } from '@tauri-apps/api/event';
 import { Penulis, Penerbit, Naskah, Tim, Legalitas } from '../types/data-master.types';
 
 interface DataMasterContextType {
@@ -265,12 +266,55 @@ export const DataMasterProvider: React.FC<{ children: ReactNode }> = ({ children
     }
   };
 
+  const lastRefreshRef = useRef<number>(0);
+
   useEffect(() => {
-    loadPenulis();
-    loadPenerbit();
-    loadNaskah();
-    loadTim();
-    loadLegalitas();
+    let mounted = true;
+    let unlistenFocus: (() => void) | undefined;
+
+    const refreshAll = () => {
+      const now = Date.now();
+      if (now - lastRefreshRef.current < 800) return;
+      lastRefreshRef.current = now;
+      loadPenulis();
+      loadPenerbit();
+      loadNaskah();
+      loadTim();
+      loadLegalitas();
+    };
+
+    refreshAll();
+
+    const handleVisibility = () => {
+      if (!document.hidden) {
+        refreshAll();
+      }
+    };
+
+    window.addEventListener('focus', refreshAll);
+    document.addEventListener('visibilitychange', handleVisibility);
+
+    (async () => {
+      try {
+        const unlisten = await listen('app-focused', () => {
+          refreshAll();
+        });
+        if (mounted) {
+          unlistenFocus = unlisten;
+        } else {
+          unlisten();
+        }
+      } catch {
+        // Ignore outside Tauri runtime
+      }
+    })();
+
+    return () => {
+      mounted = false;
+      window.removeEventListener('focus', refreshAll);
+      document.removeEventListener('visibilitychange', handleVisibility);
+      if (unlistenFocus) unlistenFocus();
+    };
   }, []);
 
   return (

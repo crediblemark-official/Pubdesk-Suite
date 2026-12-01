@@ -36,9 +36,10 @@ const STATUS_OPTIONS = [
 
 const LegalitasForm: React.FC<LegalitasFormProps> = ({ initialData, onSubmit, onCancel }) => {
   const { naskah, penulis, addNaskah, addPenulis } = useDataMasterContext();
-  const { showToast, setActiveModule } = useAppContext();
+  const { showToast, setActiveModule, contacts, books } = useAppContext();
 
   const [naskahId, setNaskahId] = useState<number | undefined>(undefined);
+  const [selectedNaskahOptionValue, setSelectedNaskahOptionValue] = useState('');
   const [judulBuku, setJudulBuku] = useState('');
   const [namaPenulis, setNamaPenulis] = useState('');
   const [tipe, setTipe] = useState('E-ISBN');
@@ -66,20 +67,73 @@ const LegalitasForm: React.FC<LegalitasFormProps> = ({ initialData, onSubmit, on
   } | null>(null);
   const [selectedRelationPenulisId, setSelectedRelationPenulisId] = useState('');
 
-  const naskahOptions: SmartRelationOption[] = useMemo(() =>
-    naskah.map((n) => {
-      const penulisName = n.penulis_id ? (penulis.find(p => p.id === n.penulis_id)?.name || `#${n.penulis_id}`) : '-';
-      return { value: String(n.id), label: `${n.title} — ${penulisName}`, meta: n };
-    }),
-  [naskah, penulis]);
+  const findAuthorName = (authorId?: number): string => {
+    if (!authorId) return '';
+    const p = penulis.find((item) => item.id === authorId);
+    if (p) return p.name;
+    const c = contacts.find((item) => item.id === authorId);
+    return c ? c.name : '';
+  };
 
-  const penulisOptions: SmartRelationOption[] = useMemo(() =>
-    penulis.map((p) => ({ value: String(p.id), label: `${p.name}${p.email ? ` — ${p.email}` : ''}`, meta: p })),
-  [penulis]);
+  const naskahOptions: SmartRelationOption[] = useMemo(() => {
+    const seenTitles = new Set<string>();
+    const options: SmartRelationOption[] = naskah.map((n) => {
+      seenTitles.add(n.title.trim().toLowerCase());
+      const penulisName = n.penulis_id ? (findAuthorName(n.penulis_id) || `#${n.penulis_id}`) : '-';
+      return { value: String(n.id), label: `${n.title} — ${penulisName}`, meta: n };
+    });
+
+    books.forEach((b) => {
+      if (b.id === undefined) return;
+      const key = b.title.trim().toLowerCase();
+      if (!seenTitles.has(key)) {
+        seenTitles.add(key);
+        const authorName = b.author_id ? (findAuthorName(b.author_id) || `#${b.author_id}`) : '-';
+        options.push({
+          value: `book:${b.id}`,
+          label: `${b.title} — ${authorName} (Karya Billing)`,
+          meta: b,
+        });
+      }
+    });
+
+    return options;
+  }, [naskah, books, penulis, contacts]);
+
+  const penulisOptions: SmartRelationOption[] = useMemo(() => {
+    const map = new Map<string, SmartRelationOption>();
+
+    penulis.forEach((p) => {
+      if (p.id === undefined) return;
+      map.set(String(p.id), {
+        value: String(p.id),
+        label: `${p.name}${p.email ? ` — ${p.email}` : ''}`,
+        meta: p,
+        _pri: 0,
+      });
+    });
+
+    contacts.forEach((c) => {
+      if (c.id === undefined) return;
+      const key = String(c.id);
+      if (!map.has(key)) {
+        const isPenulisType = c.type === 'penulis' || c.type === 'both';
+        map.set(key, {
+          value: key,
+          label: `${c.name}${c.email ? ` — ${c.email}` : ''}${isPenulisType ? '' : ' (Pelanggan)'}`,
+          meta: c,
+          _pri: isPenulisType ? 0 : 1,
+        });
+      }
+    });
+
+    return Array.from(map.values()).sort((a, b) => (a._pri ?? 1) - (b._pri ?? 1));
+  }, [penulis, contacts]);
 
   useEffect(() => {
     if (initialData) {
       setNaskahId(initialData.naskah_id || undefined);
+      setSelectedNaskahOptionValue(initialData.naskah_id ? String(initialData.naskah_id) : '');
       setJudulBuku(initialData.judul_buku);
       setNamaPenulis(initialData.nama_penulis);
       setTipe(initialData.tipe);
@@ -90,6 +144,7 @@ const LegalitasForm: React.FC<LegalitasFormProps> = ({ initialData, onSubmit, on
       setProof(initialData.proof_path_or_link || '');
     } else {
       setNaskahId(undefined);
+      setSelectedNaskahOptionValue('');
       setJudulBuku('');
       setNamaPenulis('');
       setTipe('E-ISBN');
@@ -102,13 +157,26 @@ const LegalitasForm: React.FC<LegalitasFormProps> = ({ initialData, onSubmit, on
   }, [initialData]);
 
   const handleNaskahSelect = (val: string) => {
+    setSelectedNaskahOptionValue(val);
+    if (val.startsWith('book:')) {
+      setNaskahId(undefined);
+      const bookId = Number(val.replace('book:', ''));
+      const foundBook = books.find((b) => b.id === bookId);
+      if (foundBook) {
+        setJudulBuku(foundBook.title);
+        const authorName = findAuthorName(foundBook.author_id);
+        if (authorName) setNamaPenulis(authorName);
+      }
+      return;
+    }
+
     const id = val ? Number(val) : undefined;
     setNaskahId(id);
     if (id) {
       const found = naskah.find((n) => n.id === id);
       if (found) {
         setJudulBuku(found.title);
-        const penulisName = found.penulis_id ? (penulis.find(p => p.id === found.penulis_id)?.name || '') : '';
+        const penulisName = findAuthorName(found.penulis_id);
         if (penulisName) setNamaPenulis(penulisName);
       }
     }
@@ -293,7 +361,7 @@ const LegalitasForm: React.FC<LegalitasFormProps> = ({ initialData, onSubmit, on
               <SmartRelationField
                 label="Pilih dari Naskah yang Ada"
                 options={naskahOptions}
-                value={naskahId ? String(naskahId) : ''}
+                value={selectedNaskahOptionValue}
                 onChange={handleNaskahSelect}
                 placeholder="Ketik judul naskah..."
                 emptyMessage="Belum ada naskah. Klik '+ Naskah Baru'."

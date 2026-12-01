@@ -58,7 +58,7 @@ const PenulisManager: React.FC<PenulisManagerProps> = ({ searchQuery = '' }) => 
     const list: Penulis[] = penulis.map((p) => {
       const isCustomer = contacts.some(
         (c) =>
-          c.type === 'customer' &&
+          ['customer', 'customer_mitra', 'mitra', 'both'].includes(c.type) &&
           (c.name.toLowerCase() === p.name.toLowerCase() ||
             (p.wa_number && c.wa_number === p.wa_number))
       );
@@ -69,7 +69,7 @@ const PenulisManager: React.FC<PenulisManagerProps> = ({ searchQuery = '' }) => 
     });
 
     // Cari pelanggan murni yang belum ada di daftar penulis
-    const customerContacts = contacts.filter((c) => c.type === 'customer');
+    const customerContacts = contacts.filter((c) => ['customer', 'customer_mitra', 'mitra'].includes(c.type));
     customerContacts.forEach((c) => {
       const alreadyInPenulis = list.some(
         (p) =>
@@ -84,13 +84,13 @@ const PenulisManager: React.FC<PenulisManagerProps> = ({ searchQuery = '' }) => 
           email: c.email || '',
           wa_number: c.wa_number || '',
           address: c.address || '',
-          job: '',
-          institution: '',
-          data_source: 'Database Pelanggan',
+          job: c.job || '',
+          institution: c.institution || '',
+          data_source: c.data_source || 'Database Pelanggan',
           email_valid: c.email ? 1 : 0,
           wa_valid: c.wa_number ? 1 : 0,
           followup_status: 'Pelanggan',
-          notes: 'Ditampilkan dari data pelanggan',
+          notes: c.notes || 'Ditampilkan dari data pelanggan',
           created_at: c.created_at,
           is_customer: true,
           is_customer_only: true,
@@ -392,7 +392,8 @@ const PenulisManager: React.FC<PenulisManagerProps> = ({ searchQuery = '' }) => 
             name: data.name,
             wa_number: data.wa_number,
             email: data.email,
-            address: data.address
+            address: data.address,
+            institution: data.institution
           });
 
           const existingPenulis = penulis.find(p => 
@@ -448,7 +449,7 @@ const PenulisManager: React.FC<PenulisManagerProps> = ({ searchQuery = '' }) => 
           await updatePenulis({ ...original, ...data } as Penulis);
 
           const originalContact = contacts.find(c => 
-            c.type === 'customer' &&
+            ['customer', 'customer_mitra', 'mitra'].includes(c.type) &&
             (c.name.toLowerCase() === original.name.toLowerCase() ||
               (original.wa_number && c.wa_number === original.wa_number))
           );

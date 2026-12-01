@@ -32,7 +32,7 @@ import { SyncConnectionPanel } from '@pubhub/shared-ui/src/shared/SyncConnection
 
 const MainLayout = () => {
   const { appState, rightPanelVisible, toast, confirmOptions, hideConfirm } = useAppContext();
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(true);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [rightPanelWidth, setRightPanelWidth] = useState(450);
   const [isDragging, setIsDragging] = useState(false);
   const [fileSearchQuery, setFileSearchQuery] = useState('');

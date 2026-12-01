@@ -1,7 +1,7 @@
 import React, { useMemo, useState, useEffect } from 'react';
 import { useInvoiceContext } from '../../../contexts/InvoiceContext';
 import { useAppContext } from '../../../contexts/AppContext';
-import { SmartRelationField, SmartRelationOption, Modal } from '@pubhub/shared-ui';
+import { SmartRelationField, SmartRelationOption, Modal, MitraPenerbitField } from '@pubhub/shared-ui';
 import { findBestDuplicate, formatDuplicateReason } from '@pubhub/shared-utils';
 import { useDataMasterContext } from '../../../contexts/DataMasterContext';
 
@@ -15,8 +15,7 @@ export const CustomerSection: React.FC = () => {
     showConfirm, 
     showToast 
   } = useAppContext();
-  const { penerbit, loadPenerbit } = useDataMasterContext();
-  const [waInput, setWaInput] = useState('');
+  const { penerbit, loadPenerbit, addPenerbit } = useDataMasterContext();
 
   const [createFormData, setCreateFormData] = useState({
     name: '',
@@ -59,7 +58,8 @@ export const CustomerSection: React.FC = () => {
     const contact = contacts.find((c) => String(c.id) === value);
     if (contact) {
       const typeStr = contact.type || 'customer';
-      const isMitraType = typeStr === 'customer_mitra' || typeStr === 'mitra';
+      const hasMitraInstitution = Boolean(contact.institution && contact.institution.startsWith('penerbit_id:'));
+      const isMitraType = typeStr === 'customer_mitra' || typeStr === 'mitra' || hasMitraInstitution;
       let mitraId = '';
       if (isMitraType && contact.institution && contact.institution.startsWith('penerbit_id:')) {
         mitraId = contact.institution.replace('penerbit_id:', '');
@@ -189,19 +189,17 @@ export const CustomerSection: React.FC = () => {
 
     return uniqueContactsList.map((c) => {
       let roleLabel = '';
-      if (c.type === 'customer') roleLabel = ' (Pelanggan)';
+      if (c.institution && c.institution.startsWith('penerbit_id:')) {
+        let partnerName = 'Mitra';
+        const pId = parseInt(c.institution.replace('penerbit_id:', ''));
+        const partner = penerbit.find(p => p.id === pId);
+        if (partner) partnerName = partner.name;
+        roleLabel = c.type === 'penulis' ? ` (Penulis / ${partnerName})` : ` (Pelanggan ${partnerName})`;
+      } else if (c.type === 'customer') roleLabel = ' (Pelanggan)';
       else if (c.type === 'penulis') roleLabel = ' (Penulis)';
       else if (c.type === 'both') roleLabel = ' (Pelanggan & Penulis)';
       else if (c.type === 'mitra') roleLabel = ' (Mitra B2B)';
-      else if (c.type === 'customer_mitra') {
-        let partnerName = 'Mitra';
-        if (c.institution && c.institution.startsWith('penerbit_id:')) {
-          const pId = parseInt(c.institution.replace('penerbit_id:', ''));
-          const partner = penerbit.find(p => p.id === pId);
-          if (partner) partnerName = partner.name;
-        }
-        roleLabel = ` (Pelanggan ${partnerName})`;
-      }
+      else if (c.type === 'customer_mitra') roleLabel = ' (Pelanggan Mitra)';
 
       return {
         value: String(c.id),
@@ -358,77 +356,8 @@ export const CustomerSection: React.FC = () => {
     }
   };
 
-  const handleParseWA = () => {
-    const lines = waInput.split('\n');
-    let name = '';
-    let wa_number = '';
-    let email = '';
-    let address = '';
-
-    lines.forEach((line) => {
-      if (line.toLowerCase().startsWith('nama:')) {
-        name = line.substring(5).trim();
-      } else if (line.toLowerCase().startsWith('no:') || line.toLowerCase().startsWith('wa:')) {
-        wa_number = line.substring(line.indexOf(':') + 1).trim();
-      } else if (line.toLowerCase().startsWith('email:')) {
-        email = line.substring(6).trim();
-      } else if (line.toLowerCase().startsWith('alamat:')) {
-        address = line.substring(7).trim();
-      }
-    });
-
-    setCustomer((prev) => ({
-      ...prev,
-      name: name || prev.name || '',
-      wa_number: wa_number || prev.wa_number || '',
-      email: email || prev.email || '',
-      address: address || prev.address || '',
-    }));
-  };
-
   return (
     <>
-      <textarea
-        style={{
-          width: '100%',
-          minHeight: '80px',
-          background: 'var(--bg-card)',
-          border: '1px solid var(--border)',
-          borderRadius: '8px',
-          padding: '10px 14px',
-          fontSize: '14px',
-          color: 'var(--text-primary)',
-          resize: 'vertical',
-          marginBottom: '8px',
-        }}
-        placeholder="Tempel teks chat WhatsApp di sini..."
-        value={waInput}
-        onChange={(e) => setWaInput(e.target.value)}
-        rows={3}
-      />
-      <button
-        className="btn-secondary"
-        onClick={handleParseWA}
-        style={{ marginBottom: '16px', width: '100%', padding: '8px 10px', fontSize: '12px' }}
-      >
-        ✨ Parse Otomatis Chat WhatsApp
-      </button>
-
-      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', margin: '8px 0 16px 0' }}>
-        <div style={{ flex: 1, height: '1px', background: 'var(--border)' }}></div>
-        <span
-          style={{
-            fontSize: '10px',
-            color: 'var(--text-secondary)',
-            textTransform: 'uppercase',
-            letterSpacing: '0.5px',
-          }}
-        >
-          Detail Kontak Pelanggan
-        </span>
-        <div style={{ flex: 1, height: '1px', background: 'var(--border)' }}></div>
-      </div>
-
       <div style={{ marginBottom: '12px' }}>
         <SmartRelationField
           label="Nama Pelanggan / Penulis"
@@ -539,33 +468,14 @@ export const CustomerSection: React.FC = () => {
               </div>
 
               {createFormData.isMitra && (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                  <label style={{ fontSize: '13px', fontWeight: '500', color: 'var(--text-secondary)' }}>Mitra Penerbit</label>
-                  <select
-                    style={{
-                      width: '100%',
-                      height: '42px',
-                      padding: '10px 14px',
-                      border: '1px solid var(--border)',
-                      borderRadius: '8px',
-                      fontSize: '14px',
-                      background: 'var(--bg-card)',
-                      color: 'var(--text-primary)',
-                      outline: 'none',
-                      boxSizing: 'border-box'
-                    }}
-                    value={createFormData.mitraPenerbitId}
-                    onChange={(e) => setCreateFormData((prev) => ({ ...prev, mitraPenerbitId: e.target.value }))}
-                    required
-                  >
-                    <option value="">-- Pilih Penerbit Mitra --</option>
-                    {penerbit.map((p) => (
-                      <option key={p.id} value={String(p.id)}>
-                        {p.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+                <MitraPenerbitField
+                  penerbitList={penerbit}
+                  value={createFormData.mitraPenerbitId}
+                  onChange={(val) => setCreateFormData((prev) => ({ ...prev, mitraPenerbitId: val }))}
+                  onCreatePenerbit={addPenerbit}
+                  required
+                  onNotify={showToast}
+                />
               )}
 
               <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end' }}>
@@ -785,33 +695,14 @@ export const CustomerSection: React.FC = () => {
             </div>
 
             {editFormData.isMitra && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                <label style={{ fontSize: '13px', fontWeight: '500', color: 'var(--text-secondary)' }}>Mitra Penerbit</label>
-                <select
-                  style={{
-                    width: '100%',
-                    height: '42px',
-                    padding: '10px 14px',
-                    border: '1px solid var(--border)',
-                    borderRadius: '8px',
-                    fontSize: '14px',
-                    background: 'var(--bg-card)',
-                    color: 'var(--text-primary)',
-                    outline: 'none',
-                    boxSizing: 'border-box'
-                  }}
-                  value={editFormData.mitraPenerbitId}
-                  onChange={(e) => setEditFormData((prev) => ({ ...prev, mitraPenerbitId: e.target.value }))}
-                  required
-                >
-                  <option value="">-- Pilih Penerbit Mitra --</option>
-                  {penerbit.map((p) => (
-                    <option key={p.id} value={String(p.id)}>
-                      {p.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
+              <MitraPenerbitField
+                penerbitList={penerbit}
+                value={editFormData.mitraPenerbitId}
+                onChange={(val) => setEditFormData((prev) => ({ ...prev, mitraPenerbitId: val }))}
+                onCreatePenerbit={addPenerbit}
+                required
+                onNotify={showToast}
+              />
             )}
             <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end', marginTop: '8px' }}>
               <button className="btn-secondary" type="button" onClick={() => setShowEditModal(false)}>

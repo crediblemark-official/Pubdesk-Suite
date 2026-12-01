@@ -40,7 +40,8 @@ const InvoiceGenerator: React.FC = () => {
     paymentNotes,
   } = useInvoiceContext();
 
-  const [expandedSection, setExpandedSection] = useState<number | null>(1);
+  const [expandedSection, setExpandedSection] = useState<number[]>([1]);
+  const [showBulkModal, setShowBulkModal] = useState(false);
   const [lastGeneratedProfileId, setLastGeneratedProfileId] = useState<string | null>(null);
   const [loadingSimpanCatat, setLoadingSimpanCatat] = useState(false);
   const [loadingCatatOnly, setLoadingCatatOnly] = useState(false);
@@ -394,6 +395,39 @@ const InvoiceGenerator: React.FC = () => {
         <h1 style={{ fontSize: '20px', fontWeight: '700', margin: 0, color: 'var(--text-primary)' }}>
           {editingInvoiceId ? '📝 Edit Invoice' : 'Pembuat Invoice'}
         </h1>
+        <button
+          type="button"
+          onClick={() => {
+            setExpandedSection((prev) => (prev.includes(3) ? prev : [...prev, 3]));
+            setShowBulkModal(true);
+          }}
+          title="Input Massal"
+          aria-label="Input Massal"
+          style={{
+            background: 'var(--bg-panel)',
+            border: '1px solid var(--border)',
+            borderRadius: '8px',
+            padding: '6px 9px',
+            color: 'var(--text-secondary)',
+            cursor: 'pointer',
+            fontSize: '14px',
+            lineHeight: 1,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            transition: 'all 0.15s ease'
+          }}
+          onMouseEnter={(e) => {
+            e.currentTarget.style.background = 'var(--bg-card)';
+            e.currentTarget.style.color = 'var(--text-primary)';
+          }}
+          onMouseLeave={(e) => {
+            e.currentTarget.style.background = 'var(--bg-panel)';
+            e.currentTarget.style.color = 'var(--text-secondary)';
+          }}
+        >
+          📋
+        </button>
       </div>
 
       <Accordion>
@@ -454,7 +488,7 @@ const InvoiceGenerator: React.FC = () => {
             ) : undefined
           }
         >
-          <ItemsSection />
+          <ItemsSection bulkModalOpen={showBulkModal} onBulkModalOpenChange={setShowBulkModal} />
         </AccordionSection>
 
         <AccordionSection index={4} title="💰 Biaya Tambahan (Global)" expandedSection={expandedSection} onToggle={setExpandedSection}>

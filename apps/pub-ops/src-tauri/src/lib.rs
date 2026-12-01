@@ -8,7 +8,7 @@ use db::*;
 use watcher::WatcherManager;
 use std::path::PathBuf;
 use std::sync::Mutex;
-use tauri::{Emitter, State};
+use tauri::{Emitter, Manager, State};
 use std::net::TcpListener;
 use std::io::{Read, Write};
 
@@ -313,6 +313,16 @@ async fn start_oauth_server(app_handle: tauri::AppHandle, port: u16) -> Result<S
     Ok("Server dimulai".to_string())
 }
 
+#[tauri::command]
+fn switch_to_app(app_id: String) -> Result<String, String> {
+    pubhub_db_shared::app_switcher::switch_or_launch_app(&app_id)
+}
+
+#[tauri::command]
+fn get_running_apps() -> Vec<String> {
+    pubhub_db_shared::app_switcher::get_running_apps()
+}
+
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
@@ -327,11 +337,26 @@ pub fn run() {
             manager: Mutex::new(None),
         })
         .setup(|app| {
+            let focus_handle = app.handle().clone();
+            if !pubhub_db_shared::app_switcher::init_single_instance_listener("ops", move || {
+                if let Some(win) = focus_handle.get_webview_window("main") {
+                    let _ = win.unminimize();
+                    let _ = win.show();
+                    let _ = win.set_always_on_top(true);
+                    let _ = win.set_focus();
+                    let _ = win.set_always_on_top(false);
+                }
+                let _ = focus_handle.emit("app-focused", ());
+            }) {
+                std::process::exit(0);
+            }
             let handle = app.handle().clone();
             commands::sync_config::start_background_sync(handle);
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            switch_to_app,
+            get_running_apps,
             greet,
             init_database,
             start_oauth_server,

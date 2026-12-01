@@ -34,7 +34,7 @@ const PenerbitForm: React.FC<PenerbitFormProps> = ({ initialData, onSubmit, onCa
   const [royalty, setRoyalty] = useState(10);
   const [contract, setContract] = useState(2);
 
-  const [expandedSection, setExpandedSection] = useState<number | null>(1);
+  const [expandedSection, setExpandedSection] = useState<number[]>([1]);
 
   useEffect(() => {
     if (initialData) {

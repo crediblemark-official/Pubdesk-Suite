@@ -229,7 +229,7 @@ export const BulkItemsModal: React.FC<BulkItemsModalProps> = ({
   // Multi-column table mapping state
   const [skipFirstRow, setSkipFirstRow] = useState<boolean>(false);
   const [columnMappings, setColumnMappings] = useState<ColumnTarget[]>([]);
-  const [expandedSection, setExpandedSection] = useState<number | null>(null);
+  const [expandedSection, setExpandedSection] = useState<number[]>([]);
   const [showPasteModal, setShowPasteModal] = useState<boolean>(false);
   const [pasteModalMode, setPasteModalMode] = useState<'paste' | 'edit'>('paste');
   const [pasteDraft, setPasteDraft] = useState<string>('');

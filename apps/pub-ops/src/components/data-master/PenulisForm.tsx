@@ -8,6 +8,7 @@ import { Button } from '../../ui/atoms/Button';
 import { TextArea } from '../../ui/atoms/TextArea';
 import { Checkbox } from '../../ui/atoms/Checkbox';
 import { Accordion, AccordionSection } from '../../ui/molecules/Accordion';
+import { MitraPenerbitField } from '@pubhub/shared-ui';
 import { formatWhatsAppNumber } from '../../utils/format';
 
 interface PenulisFormProps {
@@ -18,7 +19,7 @@ interface PenulisFormProps {
 
 const PenulisForm: React.FC<PenulisFormProps> = ({ initialData, onSubmit, onCancel }) => {
   const { showToast, setActiveModule } = useAppContext();
-  const { penerbit } = useDataMasterContext();
+  const { penerbit, addPenerbit } = useDataMasterContext();
 
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -245,33 +246,14 @@ const PenulisForm: React.FC<PenulisFormProps> = ({ initialData, onSubmit, onCanc
                     fullWidth
                   />
                 ) : (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                    <label style={{ fontSize: '13px', fontWeight: '500', color: 'var(--text-secondary)' }}>Mitra Penerbit</label>
-                    <select
-                      style={{
-                        width: '100%',
-                        height: '42px',
-                        padding: '10px 14px',
-                        border: '1px solid var(--border)',
-                        borderRadius: '8px',
-                        fontSize: '14px',
-                        background: 'var(--bg-card)',
-                        color: 'var(--text-primary)',
-                        outline: 'none',
-                        boxSizing: 'border-box'
-                      }}
-                      value={mitraPenerbitId}
-                      onChange={(e) => setMitraPenerbitId(e.target.value)}
-                      required
-                    >
-                      <option value="">-- Pilih Penerbit Mitra --</option>
-                      {penerbit.map((p) => (
-                        <option key={p.id} value={String(p.id)}>
-                          {p.name}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
+                  <MitraPenerbitField
+                    penerbitList={penerbit}
+                    value={mitraPenerbitId}
+                    onChange={setMitraPenerbitId}
+                    onCreatePenerbit={addPenerbit}
+                    required
+                    onNotify={showToast}
+                  />
                 )}
               </div>
 

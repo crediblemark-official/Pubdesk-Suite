@@ -1,19 +1,31 @@
 import React from 'react';
 
-interface AccordionSectionProps {
+interface AccordionSectionProps<T extends number | number[] | null = number | number[] | null> {
   index: number;
   title: string;
   icon?: string;
-  expandedSection: number | null;
-  onToggle: (index: number | null) => void;
+  expandedSection: T;
+  onToggle: (index: T) => void;
   children: React.ReactNode;
   headerAction?: React.ReactNode;
 }
 
-export const AccordionSection: React.FC<AccordionSectionProps> = ({
+export function AccordionSection<T extends number | number[] | null>({
   index, title, icon, expandedSection, onToggle, children, headerAction
-}) => {
-  const isOpen = expandedSection === index;
+}: AccordionSectionProps<T>) {
+  const isOpen = Array.isArray(expandedSection)
+    ? expandedSection.includes(index)
+    : expandedSection === index;
+  const handleToggle = () => {
+    if (Array.isArray(expandedSection)) {
+      const next = isOpen
+        ? expandedSection.filter((i) => i !== index)
+        : [...expandedSection, index];
+      onToggle(next as T);
+    } else {
+      onToggle((isOpen ? null : index) as T);
+    }
+  };
   return (
     <div style={{ 
       border: '1px solid var(--border)', 
@@ -42,7 +54,7 @@ export const AccordionSection: React.FC<AccordionSectionProps> = ({
         }}
       >
         <span 
-          onClick={() => onToggle(isOpen ? null : index)} 
+          onClick={handleToggle} 
           style={{ display: 'flex', alignItems: 'center', gap: '16px', cursor: 'pointer', flex: 1 }}
         >
           <span>{icon && <span>{icon} </span>}{title}</span>
@@ -56,7 +68,7 @@ export const AccordionSection: React.FC<AccordionSectionProps> = ({
           )}
         </span>
         <span 
-          onClick={() => onToggle(isOpen ? null : index)} 
+          onClick={handleToggle} 
           style={{ fontSize: '10px', color: 'var(--text-secondary)', cursor: 'pointer', paddingLeft: '8px' }}
         >
           {isOpen ? '▲' : '▼'}

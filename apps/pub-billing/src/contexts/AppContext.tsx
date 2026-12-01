@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef, ReactNode } from 'react';
 import { AppState } from '../types/app.types';
 import { Book } from '../types/book.types';
 import { Contact } from '../types/contact.types';
@@ -257,6 +257,55 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       if (unlistenLocal) unlistenLocal();
     };
   }, [init]);
+
+  const lastRefreshRef = useRef<number>(0);
+
+  useEffect(() => {
+    if (!isDbInitialized || !checkIsTauri()) return;
+    let mounted = true;
+    let unlistenFocus: (() => void) | undefined;
+
+    const refreshAppState = () => {
+      const now = Date.now();
+      if (now - lastRefreshRef.current < 800) return;
+      lastRefreshRef.current = now;
+      booksState.loadBooks();
+      contactsState.loadContacts();
+      invoicesState.loadInvoices();
+      filesState.loadFiles();
+      servicesState.loadServices();
+    };
+
+    const handleVisibility = () => {
+      if (!document.hidden) refreshAppState();
+    };
+
+    window.addEventListener('focus', refreshAppState);
+    document.addEventListener('visibilitychange', handleVisibility);
+
+    (async () => {
+      try {
+        const { listen } = await import('@tauri-apps/api/event');
+        const unlisten = await listen('app-focused', () => {
+          refreshAppState();
+        });
+        if (mounted) {
+          unlistenFocus = unlisten;
+        } else {
+          unlisten();
+        }
+      } catch {
+        // Ignore outside Tauri runtime
+      }
+    })();
+
+    return () => {
+      mounted = false;
+      window.removeEventListener('focus', refreshAppState);
+      document.removeEventListener('visibilitychange', handleVisibility);
+      if (unlistenFocus) unlistenFocus();
+    };
+  }, [isDbInitialized]);
 
   return (
     <AppContext.Provider value={{

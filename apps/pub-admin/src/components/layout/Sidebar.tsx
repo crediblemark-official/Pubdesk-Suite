@@ -1,4 +1,5 @@
 import React from 'react';
+import { AppSwitcher } from '@pubhub/shared-ui';
 import { useAppContext } from '../../contexts/AppContext';
 
 interface SidebarProps {
@@ -120,6 +121,9 @@ const Sidebar: React.FC<SidebarProps> = ({ collapsed }) => {
           );
         })}
       </div>
+
+      {/* App Switcher */}
+      <AppSwitcher currentApp="admin" collapsed={collapsed} />
     </div>
   );
 };

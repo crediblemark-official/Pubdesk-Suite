@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { AppSwitcher } from '@pubhub/shared-ui';
 import { useAppContext } from '../../contexts/AppContext';
 import { useFileState } from '../../contexts/FileContext';
 
@@ -234,6 +235,9 @@ const Sidebar: React.FC<SidebarProps> = ({ collapsed }) => {
           );
         })}
       </div>
+
+      {/* App Switcher */}
+      <AppSwitcher currentApp="files" collapsed={collapsed} />
     </div>
   );
 };

@@ -10,7 +10,7 @@ interface PenerbitPreviewPanelProps {
 }
 
 const PenerbitPreviewPanel: React.FC<PenerbitPreviewPanelProps> = ({ penerbitId }) => {
-  const { showToast } = useAppContext();
+  const { showToast, contacts } = useAppContext();
   const { penerbit, naskah } = useDataMasterContext();
 
   // Cari data penerbit terpilih
@@ -18,6 +18,13 @@ const PenerbitPreviewPanel: React.FC<PenerbitPreviewPanelProps> = ({ penerbitId 
     if (!penerbitId) return null;
     return penerbit.find(item => item.id === penerbitId) || null;
   }, [penerbit, penerbitId]);
+
+  // Kontak / PIC yang terhubung ke mitra penerbit ini
+  const relatedContacts = useMemo(() => {
+    if (!penerbitId) return [];
+    const targetPrefix = `penerbit_id:${penerbitId}`;
+    return contacts.filter((c) => c.institution === targetPrefix);
+  }, [contacts, penerbitId]);
 
   // Naskah terkait dengan penerbit ini
   const relatedNaskah = useMemo(() => {
@@ -418,6 +425,58 @@ const PenerbitPreviewPanel: React.FC<PenerbitPreviewPanelProps> = ({ penerbitId 
           }}>
             {visibleNotes || 'Tidak ada catatan tambahan untuk mitra penerbit ini.'}
           </div>
+        </div>
+
+        {/* Kontak / PIC Mitra */}
+        <div>
+          <h5 style={{ fontSize: '12px', fontWeight: '600', color: 'var(--text-secondary)', marginBottom: '8px' }}>
+            👥 Kontak / PIC Mitra ({relatedContacts.length})
+          </h5>
+          {relatedContacts.length === 0 ? (
+            <div style={{
+              fontSize: '12px',
+              color: 'var(--text-secondary)',
+              fontStyle: 'italic',
+              background: 'var(--bg-card)',
+              padding: '10px 12px',
+              borderRadius: '8px',
+              border: '1px solid var(--border)',
+            }}>
+              Belum ada kontak / PIC terhubung ke mitra penerbit ini.
+            </div>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+              {relatedContacts.map((c) => (
+                <div
+                  key={c.id ?? c.name}
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    gap: '8px',
+                    padding: '8px 12px',
+                    background: 'var(--bg-card)',
+                    borderRadius: '8px',
+                    border: '1px solid var(--border)',
+                    fontSize: '12px',
+                  }}
+                >
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ fontWeight: '600', color: 'var(--text-primary)' }}>{c.name}</div>
+                    {(c.wa_number || c.email) && (
+                      <div style={{ color: 'var(--text-secondary)', fontSize: '11px', marginTop: '2px' }}>
+                        {[c.wa_number, c.email].filter(Boolean).join(' · ')}
+                      </div>
+                    )}
+                  </div>
+                  <Badge
+                    label={c.type === 'penulis' ? 'Penulis' : c.type === 'both' ? 'Penulis & Pelanggan' : 'Mitra'}
+                    variant="info"
+                  />
+                </div>
+              ))}
+            </div>
+          )}
         </div>
 
         {/* Naskah Terkait */}
