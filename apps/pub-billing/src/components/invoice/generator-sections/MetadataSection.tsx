@@ -4,9 +4,10 @@ import { DatePicker } from '../../../ui/atoms/DatePicker';
 
 interface MetadataSectionProps {
   rightPanelVisible: boolean;
+  onOpenBulkModal?: () => void;
 }
 
-export const MetadataSection: React.FC<MetadataSectionProps> = ({ rightPanelVisible }) => {
+export const MetadataSection: React.FC<MetadataSectionProps> = ({ rightPanelVisible, onOpenBulkModal }) => {
   const {
     profiles,
     activeProfileId,
@@ -29,17 +30,53 @@ export const MetadataSection: React.FC<MetadataSectionProps> = ({ rightPanelVisi
     <>
       <div style={{ marginBottom: '12px' }}>
         <label style={{ display: 'block', marginBottom: '6px', fontSize: '13px', fontWeight: '500', color: 'var(--text-secondary)' }}>Profil / Jenis Invoice</label>
-        <select
-          style={{ width: '100%', padding: '10px 14px', border: '1px solid var(--border)', borderRadius: '8px', background: 'var(--bg-card)', color: 'var(--text-primary)', fontSize: '14px' }}
-          value={activeProfileId}
-          onChange={(e) => setActiveProfileId(e.target.value)}
-        >
-          {profiles.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.name}
-            </option>
-          ))}
-        </select>
+        <div style={{ display: 'flex', gap: '8px', alignItems: 'stretch' }}>
+          <select
+            style={{ flex: 1, minWidth: 0, padding: '10px 14px', border: '1px solid var(--border)', borderRadius: '8px', background: 'var(--bg-card)', color: 'var(--text-primary)', fontSize: '14px' }}
+            value={activeProfileId}
+            onChange={(e) => setActiveProfileId(e.target.value)}
+          >
+            {profiles.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+          {onOpenBulkModal && (
+            <button
+              type="button"
+              onClick={onOpenBulkModal}
+              title={`Input Massal sesuai profil "${activeProfile?.name || 'Aktif'}"`}
+              aria-label="Input Massal"
+              style={{
+                background: 'var(--bg-panel)',
+                border: '1px solid var(--border)',
+                borderRadius: '8px',
+                padding: '0 14px',
+                color: 'var(--text-primary)',
+                cursor: 'pointer',
+                fontSize: '13px',
+                fontWeight: '600',
+                whiteSpace: 'nowrap',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '6px',
+                transition: 'all 0.15s ease',
+              }}
+              onMouseEnter={(e) => {
+                e.currentTarget.style.background = 'var(--bg-card)';
+                e.currentTarget.style.borderColor = 'var(--accent)';
+              }}
+              onMouseLeave={(e) => {
+                e.currentTarget.style.background = 'var(--bg-panel)';
+                e.currentTarget.style.borderColor = 'var(--border)';
+              }}
+            >
+              <span>📋</span>
+              <span>Input Massal</span>
+            </button>
+          )}
+        </div>
       </div>
 
       <div style={{ display: 'grid', gridTemplateColumns: rightPanelVisible ? '1fr' : '1fr 1fr', gap: '12px', marginBottom: '12px' }}>

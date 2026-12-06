@@ -395,44 +395,17 @@ const InvoiceGenerator: React.FC = () => {
         <h1 style={{ fontSize: '20px', fontWeight: '700', margin: 0, color: 'var(--text-primary)' }}>
           {editingInvoiceId ? '📝 Edit Invoice' : 'Pembuat Invoice'}
         </h1>
-        <button
-          type="button"
-          onClick={() => {
-            setExpandedSection((prev) => (prev.includes(3) ? prev : [...prev, 3]));
-            setShowBulkModal(true);
-          }}
-          title="Input Massal"
-          aria-label="Input Massal"
-          style={{
-            background: 'var(--bg-panel)',
-            border: '1px solid var(--border)',
-            borderRadius: '8px',
-            padding: '6px 9px',
-            color: 'var(--text-secondary)',
-            cursor: 'pointer',
-            fontSize: '14px',
-            lineHeight: 1,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            transition: 'all 0.15s ease'
-          }}
-          onMouseEnter={(e) => {
-            e.currentTarget.style.background = 'var(--bg-card)';
-            e.currentTarget.style.color = 'var(--text-primary)';
-          }}
-          onMouseLeave={(e) => {
-            e.currentTarget.style.background = 'var(--bg-panel)';
-            e.currentTarget.style.color = 'var(--text-secondary)';
-          }}
-        >
-          📋
-        </button>
       </div>
 
       <Accordion>
         <AccordionSection index={1} title="📄 Jenis & Metadata Invoice" expandedSection={expandedSection} onToggle={setExpandedSection}>
-          <MetadataSection rightPanelVisible={rightPanelVisible} />
+          <MetadataSection
+            rightPanelVisible={rightPanelVisible}
+            onOpenBulkModal={() => {
+              setExpandedSection((prev) => (prev.includes(3) ? prev : [...prev, 3]));
+              setShowBulkModal(true);
+            }}
+          />
         </AccordionSection>
 
         <AccordionSection index={2} title="💬 Data Pelanggan" expandedSection={expandedSection} onToggle={setExpandedSection}>

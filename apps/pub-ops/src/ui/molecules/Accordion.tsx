@@ -1,17 +1,25 @@
 import React from 'react';
 
-interface AccordionSectionProps<T extends number | number[] | null = number | number[] | null> {
+interface AccordionSectionBaseProps {
   index: number;
   title: string;
   icon?: string;
-  expandedSection: T;
-  onToggle: (index: T) => void;
   children: React.ReactNode;
 }
 
-export function AccordionSection<T extends number | number[] | null>({
+type AccordionSectionProps =
+  | (AccordionSectionBaseProps & {
+      expandedSection: number[];
+      onToggle: (index: number[]) => void;
+    })
+  | (AccordionSectionBaseProps & {
+      expandedSection: number | null;
+      onToggle: (index: number | null) => void;
+    });
+
+export const AccordionSection: React.FC<AccordionSectionProps> = ({
   index, title, icon, expandedSection, onToggle, children
-}: AccordionSectionProps<T>) {
+}) => {
   const isOpen = Array.isArray(expandedSection)
     ? expandedSection.includes(index)
     : expandedSection === index;
@@ -20,9 +28,9 @@ export function AccordionSection<T extends number | number[] | null>({
       const next = isOpen
         ? expandedSection.filter((i) => i !== index)
         : [...expandedSection, index];
-      onToggle(next as T);
+      (onToggle as (val: number[]) => void)(next);
     } else {
-      onToggle((isOpen ? null : index) as T);
+      (onToggle as (val: number | null) => void)(isOpen ? null : index);
     }
   };
   return (

@@ -23,6 +23,7 @@ interface BulkItemsModalProps {
     meta?: {
       detectedCustomerName?: string;
       globalPacking?: number;
+      globalOtherFee?: number;
       globalShipping?: number;
     }
   ) => void;
@@ -30,8 +31,10 @@ interface BulkItemsModalProps {
   books: Book[];
   naskah: Naskah[];
   customerName: string;
+  profileName?: string;
   requiredFields: RequiredFieldDef[];
   hasItemShippingColumn?: boolean;
+  hasGlobalShipping?: boolean;
   showToast: (msg: string, type?: 'success' | 'error' | 'info') => void;
 }
 
@@ -48,6 +51,7 @@ const BASE_COLUMN_TARGET_OPTIONS: Array<{ value: ColumnTarget; label: string }> 
   { value: 'item_shipping_cost', label: 'Ongkos Kirim (Per Item)' },
   { value: 'add_to_shipping', label: '+ Tambah ke Ongkir Item' },
   { value: 'global_packing', label: 'Biaya Tambahan Global (Packing)' },
+  { value: 'global_other_fee', label: 'Biaya Lain-lain (Global)' },
   { value: 'global_shipping', label: 'Ongkos Kirim (Global)' },
   { value: 'discount', label: 'Diskon' },
   { value: 'copyright_holder', label: 'Pemegang Hak Cipta' },
@@ -138,6 +142,13 @@ const HEADER_KEYWORDS = [
   'ongkir',
   'ongkos kirim',
   'packing',
+  'biaya lain',
+  'lain-lain',
+  'diskon',
+  'ukuran',
+  'item',
+  'layanan',
+  'paket',
   'total tagihan',
 ];
 
@@ -190,6 +201,9 @@ const guessColumnTargetFromHeader = (
   if (h.includes('packing')) {
     return 'global_packing';
   }
+  if (h.includes('biaya lain') || h.includes('lain-lain')) {
+    return 'global_other_fee';
+  }
   if (h.includes('ongkos kirim') || h.includes('ongkir')) {
     return hasItemShippingColumn ? 'item_shipping_cost' : 'global_shipping';
   }
@@ -210,8 +224,10 @@ export const BulkItemsModal: React.FC<BulkItemsModalProps> = ({
   books,
   naskah,
   customerName,
+  profileName = '',
   requiredFields,
   hasItemShippingColumn = true,
+  hasGlobalShipping = false,
   showToast,
 }) => {
   const [rawText, setRawText] = useState('');
@@ -295,8 +311,16 @@ export const BulkItemsModal: React.FC<BulkItemsModalProps> = ({
 
   // Auto-initialize column mappings whenever rawTable structure changes
   useEffect(() => {
+    setSkipFirstRow(rawTable.hasHeader);
+    if (rawTable.hasHeader) {
+      const guessed = Array.from({ length: rawTable.maxCols }, (_, idx) =>
+        guessColumnTargetFromHeader(rawTable.rows[0]?.[idx] || '', requiredFields, hasItemShippingColumn)
+      );
+      setColumnMappings(guessed);
+      return;
+    }
+
     if (rawTable.maxCols <= 3) {
-      setSkipFirstRow(rawTable.hasHeader);
       if (rawTable.maxCols === 1) setColumnMappings(['item_title']);
       else if (rawTable.maxCols === 2) setColumnMappings(['item_title', 'quantity']);
       else if (rawTable.maxCols === 3) setColumnMappings(['item_title', 'quantity', 'price']);
@@ -304,18 +328,10 @@ export const BulkItemsModal: React.FC<BulkItemsModalProps> = ({
       return;
     }
 
-    setSkipFirstRow(rawTable.hasHeader);
-    if (rawTable.hasHeader) {
-      const guessed = Array.from({ length: rawTable.maxCols }, (_, idx) =>
-        guessColumnTargetFromHeader(rawTable.rows[0]?.[idx] || '', requiredFields, hasItemShippingColumn)
-      );
-      setColumnMappings(guessed);
-    } else {
-      const fallback: ColumnTarget[] = Array.from({ length: rawTable.maxCols }, (_, idx) =>
-        idx === 0 ? 'item_title' : 'ignore'
-      );
-      setColumnMappings(fallback);
-    }
+    const fallback: ColumnTarget[] = Array.from({ length: rawTable.maxCols }, (_, idx) =>
+      idx === 0 ? 'item_title' : 'ignore'
+    );
+    setColumnMappings(fallback);
   }, [rawTable.maxCols, rawTable.hasHeader, requiredFields, hasItemShippingColumn]);
 
   const selectedService = useMemo(
@@ -360,6 +376,7 @@ export const BulkItemsModal: React.FC<BulkItemsModalProps> = ({
       let copyrightHolder: string | undefined = undefined;
       let customerNameCol: string | undefined = undefined;
       let globalPackingVal = 0;
+      let globalOtherFeeVal = 0;
       let globalShippingVal = 0;
       const customFields: Record<string, any> = {};
 
@@ -396,6 +413,9 @@ export const BulkItemsModal: React.FC<BulkItemsModalProps> = ({
         } else if (target === 'global_packing') {
           const n = parseFlexibleNumber(val);
           if (n !== null) globalPackingVal += n;
+        } else if (target === 'global_other_fee') {
+          const n = parseFlexibleNumber(val);
+          if (n !== null) globalOtherFeeVal += n;
         } else if (target === 'global_shipping') {
           const n = parseFlexibleNumber(val);
           if (n !== null) globalShippingVal += n;
@@ -466,6 +486,7 @@ export const BulkItemsModal: React.FC<BulkItemsModalProps> = ({
         ...(copyrightHolder !== undefined ? { copyright_holder: copyrightHolder } : {}),
         ...(customerNameCol ? { _customerName: customerNameCol } : {}),
         ...(globalPackingVal > 0 ? { _globalPacking: globalPackingVal } : {}),
+        ...(globalOtherFeeVal > 0 ? { _globalOtherFee: globalOtherFeeVal } : {}),
         ...(globalShippingVal > 0 ? { _globalShipping: globalShippingVal } : {}),
         book_id: bookId,
         naskah_id: naskahId,
@@ -510,9 +531,32 @@ export const BulkItemsModal: React.FC<BulkItemsModalProps> = ({
       columnMappings.includes('add_to_shipping'),
     [parsedRows, columnMappings]
   );
+  const showDiscountCol = useMemo(
+    () =>
+      parsedRows.some((r) => (r.discount ?? defaultDiscount) > 0) ||
+      columnMappings.includes('discount'),
+    [parsedRows, defaultDiscount, columnMappings]
+  );
+  const customPreviewFields = useMemo(
+    () =>
+      extraFields.filter(
+        (f) =>
+          f.key !== 'pages' &&
+          f.key !== 'paper_type' &&
+          f.key !== 'item_shipping_cost' &&
+          (columnMappings.includes(f.key) ||
+            parsedRows.some((r) => r[f.key] !== undefined && String(r[f.key]).trim() !== ''))
+      ),
+    [extraFields, columnMappings, parsedRows]
+  );
 
   const totalGlobalPacking = useMemo(
     () => parsedRows.reduce((sum, r) => sum + (Number(r._globalPacking) || 0), 0),
+    [parsedRows]
+  );
+
+  const totalGlobalOtherFee = useMemo(
+    () => parsedRows.reduce((sum, r) => sum + (Number(r._globalOtherFee) || 0), 0),
     [parsedRows]
   );
 
@@ -530,8 +574,8 @@ export const BulkItemsModal: React.FC<BulkItemsModalProps> = ({
       const shipping = r.item_shipping_cost ?? (Number(extraDefaults.item_shipping_cost) || 0);
       return sum + Math.max(0, subtotal - disc) + shipping;
     }, 0);
-    return itemsSum + totalGlobalPacking + totalGlobalShipping;
-  }, [parsedRows, defaultDiscount, defaultDiscountType, extraDefaults, totalGlobalPacking, totalGlobalShipping]);
+    return itemsSum + totalGlobalPacking + totalGlobalOtherFee + totalGlobalShipping;
+  }, [parsedRows, defaultDiscount, defaultDiscountType, extraDefaults, totalGlobalPacking, totalGlobalOtherFee, totalGlobalShipping]);
 
   const handleFileImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -576,46 +620,93 @@ export const BulkItemsModal: React.FC<BulkItemsModalProps> = ({
 
   const handleDownloadTemplate = async () => {
     try {
-      const headers = [
+      const activeFields = requiredFields.filter((f) => f.key !== 'package_name');
+      const templateFields: RequiredFieldDef[] =
+        activeFields.length > 0
+          ? activeFields
+          : [
+              { key: 'item_title', label: 'Judul Item', type: 'text' },
+              { key: 'quantity', label: 'Jumlah', type: 'number' },
+              { key: 'price', label: 'Harga', type: 'currency' },
+              { key: 'discount', label: 'Diskon', type: 'currency' },
+            ];
+
+      const includeGlobalShipping =
+        hasGlobalShipping &&
+        !hasItemShippingColumn &&
+        !templateFields.some((f) => f.key === 'item_shipping_cost');
+
+      const headers: string[] = [
         'No.',
-        'Tanggal',
-        'Nama Penerbit',
-        'Nama Buku / Order',
-        'Ukuran',
-        'Jenis Kertas BW',
-        'Hal BW',
-        'Total Hal',
-        'Finishing',
-        'Laminasi',
-        'Harga per Pcs',
-        'Jumlah Cetak (Oplah)',
-        'Packing',
-        'Ongkos Kirim',
-      ];
-      const exampleRow = [
-        1,
-        new Date().toLocaleDateString('id-ID'),
-        customerName || 'Penerbit Mitra',
-        'Contoh Judul Buku (15 x 23)',
-        'UNESCO',
-        'Bookpaper 57',
-        100,
-        100,
-        'Soft Cover',
-        'Doff',
-        17500,
-        4,
-        4000,
-        65000,
+        ...templateFields.map((f) => f.label),
+        ...(includeGlobalShipping ? ['Ongkos Kirim'] : []),
+        'Biaya Lain-lain',
       ];
 
-      const worksheet = XLSX.utils.aoa_to_sheet([headers, exampleRow]);
+      const sampleValueForField = (field: RequiredFieldDef, mode: 'paket' | 'satuan'): string | number => {
+        const lowerLabel = field.label.toLowerCase();
+        if (field.key === 'item_title') {
+          return mode === 'paket'
+            ? 'Paket Nusantara — Contoh Judul Buku'
+            : 'Contoh Cetak Buku Satuan';
+        }
+        if (field.key === 'quantity') return mode === 'paket' ? 1 : 5;
+        if (field.key === 'price') return mode === 'paket' ? 750000 : 35000;
+        if (field.key === 'discount') return mode === 'paket' ? 0 : 10000;
+        if (field.key === 'pages') return mode === 'paket' ? 150 : 200;
+        if (field.key === 'item_shipping_cost') return mode === 'paket' ? 0 : 25000;
+        if (field.key === 'copyright_holder') return customerName || 'Nama Penulis';
+        if (field.key === 'paper_type' || lowerLabel.includes('ukuran')) {
+          return mode === 'paket' ? '14x20 cm' : 'UNESCO (15,5x23)';
+        }
+        if (lowerLabel.includes('kertas')) return 'Bookpaper 57';
+        if (field.type === 'number' || field.type === 'currency') return 0;
+        return '-';
+      };
+
+      const exampleRowPaket: (string | number)[] = [
+        1,
+        ...templateFields.map((f) => sampleValueForField(f, 'paket')),
+        ...(includeGlobalShipping ? [0] : []),
+        0,
+      ];
+      const exampleRowSatuan: (string | number)[] = [
+        2,
+        ...templateFields.map((f) => sampleValueForField(f, 'satuan')),
+        ...(includeGlobalShipping ? [25000] : []),
+        0,
+      ];
+
+      const worksheet = XLSX.utils.aoa_to_sheet([headers, exampleRowPaket, exampleRowSatuan]);
       worksheet['!cols'] = headers.map((h, i) => ({
-        wch: Math.max(h.length + 4, String(exampleRow[i] || '').length + 4, 12),
+        wch: Math.max(
+          h.length + 4,
+          String(exampleRowPaket[i] ?? '').length + 4,
+          String(exampleRowSatuan[i] ?? '').length + 4,
+          12
+        ),
       }));
+
+      const guideRows = [
+        [`Panduan Pengisian Template Input Massal${profileName ? ` — ${profileName}` : ''}`],
+        ['1. Kolom pada sheet "Template Item" otomatis mengikuti kolom dari Profil Invoice yang sedang aktif.'],
+        ['2. Untuk harga PAKET (misal Paket Nusantara Rp750.000/paket): isi Jumlah = 1 dan Harga = 750000.'],
+        ['3. Untuk harga SATUAN (per pcs): isi Jumlah sesuai jumlah eksemplar/qty dan Harga sesuai harga per pcs.'],
+        ['4. Kolom opsional (Diskon, Ongkos Kirim, Biaya Lain-lain) boleh dibiarkan 0 atau dikosongkan.'],
+      ];
+      const guideSheet = XLSX.utils.aoa_to_sheet(guideRows);
+      guideSheet['!cols'] = [{ wch: 96 }];
 
       const workbook = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(workbook, worksheet, 'Template Item');
+      XLSX.utils.book_append_sheet(workbook, guideSheet, 'Panduan');
+
+      const safeProfile = profileName
+        .replace(/[^a-zA-Z0-9]+/g, '_')
+        .replace(/^_+|_+$/g, '');
+      const defaultFileName = safeProfile
+        ? `Template_Input_Massal_${safeProfile}.xlsx`
+        : 'Template_Input_Massal.xlsx';
 
       if (typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window) {
         const { save } = await import('@tauri-apps/plugin-dialog');
@@ -623,7 +714,7 @@ export const BulkItemsModal: React.FC<BulkItemsModalProps> = ({
 
         const filePath = await save({
           filters: [{ name: 'Excel Workbook', extensions: ['xlsx'] }],
-          defaultPath: 'Template_Input_Massal.xlsx',
+          defaultPath: defaultFileName,
         });
 
         if (!filePath) return;
@@ -633,8 +724,13 @@ export const BulkItemsModal: React.FC<BulkItemsModalProps> = ({
         await invoke('write_binary_file', { path: filePath, bytes: Array.from(bytes) });
         showToast(`Template Excel disimpan ke: ${filePath}`, 'success');
       } else {
-        XLSX.writeFile(workbook, 'Template_Input_Massal.xlsx');
-        showToast('Template Excel berhasil diunduh sesuai kolom profil aktif.', 'success');
+        XLSX.writeFile(workbook, defaultFileName);
+        showToast(
+          profileName
+            ? `Template Excel profil "${profileName}" berhasil diunduh.`
+            : 'Template Excel berhasil diunduh sesuai kolom profil aktif.',
+          'success'
+        );
       }
     } catch (err) {
       console.error('Failed to download template:', err);
@@ -655,6 +751,7 @@ export const BulkItemsModal: React.FC<BulkItemsModalProps> = ({
         matchedSource: _ms,
         _customerName: _cn,
         _globalPacking: _gp,
+        _globalOtherFee: _gof,
         _globalShipping: _gs,
         ...restRow
       } = row;
@@ -680,6 +777,7 @@ export const BulkItemsModal: React.FC<BulkItemsModalProps> = ({
     onAddItems(newItems, {
       detectedCustomerName,
       globalPacking: totalGlobalPacking,
+      globalOtherFee: totalGlobalOtherFee,
       globalShipping: totalGlobalShipping,
     });
     showToast(
@@ -713,7 +811,7 @@ export const BulkItemsModal: React.FC<BulkItemsModalProps> = ({
     <Modal
       open={open}
       onClose={onClose}
-      title="📋 Input Item Massal (Banyak Judul / Tabel Word & Excel)"
+      title={profileName ? `📋 Input Item Massal — ${profileName}` : '📋 Input Item Massal (Banyak Judul / Tabel Word & Excel)'}
       width="1140px"
     >
       <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', height: '82vh', maxHeight: '82vh' }}>
@@ -1173,9 +1271,13 @@ export const BulkItemsModal: React.FC<BulkItemsModalProps> = ({
                     <th style={{ padding: '8px 10px', width: '36px' }}>No</th>
                     <th style={{ padding: '8px 10px', minWidth: '300px' }}>Judul Item</th>
                     {showPagesCol && <th style={{ padding: '8px 8px', width: '64px' }}>Hal</th>}
-                    {showPaperCol && <th style={{ padding: '8px 8px', width: '110px' }}>Kertas</th>}
+                    {showPaperCol && <th style={{ padding: '8px 8px', width: '110px' }}>Spesifikasi</th>}
+                    {customPreviewFields.map((field) => (
+                      <th key={field.key} style={{ padding: '8px 8px', minWidth: '90px' }}>{field.label}</th>
+                    ))}
                     <th style={{ padding: '8px 8px', width: '64px' }}>Qty</th>
                     <th style={{ padding: '8px 8px', width: '105px' }}>Harga</th>
+                    {showDiscountCol && <th style={{ padding: '8px 8px', width: '95px' }}>Diskon</th>}
                     {showShippingCol && <th style={{ padding: '8px 8px', width: '100px' }}>Ongkir</th>}
                     <th style={{ padding: '8px 10px', width: '105px', textAlign: 'right' }}>Subtotal</th>
                     <th style={{ padding: '8px 6px', width: '32px' }}></th>
@@ -1183,7 +1285,11 @@ export const BulkItemsModal: React.FC<BulkItemsModalProps> = ({
                 </thead>
                 <tbody>
                   {parsedRows.map((row, i) => {
-                    const rowSubtotal = row.quantity * row.price + (row.item_shipping_cost || 0);
+                    const gross = row.quantity * row.price;
+                    const discVal = row.discount ?? defaultDiscount;
+                    const discAmount =
+                      defaultDiscountType === 'percent' ? (gross * discVal) / 100 : discVal;
+                    const rowSubtotal = Math.max(0, gross - discAmount) + (row.item_shipping_cost || 0);
                     return (
                       <tr key={row.id} style={{ borderBottom: '1px solid var(--border)' }}>
                         <td style={{ padding: '6px 10px', color: 'var(--text-secondary)' }}>{i + 1}</td>
@@ -1236,6 +1342,15 @@ export const BulkItemsModal: React.FC<BulkItemsModalProps> = ({
                             {row.paper_type || '-'}
                           </td>
                         )}
+                        {customPreviewFields.map((field) => (
+                          <td key={field.key} style={{ padding: '6px 8px', color: 'var(--text-secondary)' }}>
+                            {row[field.key] !== undefined && String(row[field.key]).trim() !== ''
+                              ? field.type === 'currency' && typeof row[field.key] === 'number'
+                                ? formatPrice(row[field.key])
+                                : String(row[field.key])
+                              : '-'}
+                          </td>
+                        ))}
                         <td style={{ padding: '6px 8px' }}>
                           <input
                             type="number"
@@ -1288,6 +1403,13 @@ export const BulkItemsModal: React.FC<BulkItemsModalProps> = ({
                             }}
                           />
                         </td>
+                        {showDiscountCol && (
+                          <td style={{ padding: '6px 8px', color: 'var(--text-secondary)' }}>
+                            {defaultDiscountType === 'percent'
+                              ? `${discVal}%`
+                              : formatPrice(discVal)}
+                          </td>
+                        )}
                         {showShippingCol && (
                           <td style={{ padding: '6px 8px' }}>
                             <input
