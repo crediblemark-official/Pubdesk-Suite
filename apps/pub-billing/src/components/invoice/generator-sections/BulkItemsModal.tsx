@@ -24,6 +24,7 @@ interface BulkItemsModalProps {
       detectedCustomerName?: string;
       globalPacking?: number;
       globalOtherFee?: number;
+      globalAdminFee?: number;
       globalShipping?: number;
     }
   ) => void;
@@ -52,6 +53,7 @@ const BASE_COLUMN_TARGET_OPTIONS: Array<{ value: ColumnTarget; label: string }> 
   { value: 'add_to_shipping', label: '+ Tambah ke Ongkir Item' },
   { value: 'global_packing', label: 'Biaya Tambahan Global (Packing)' },
   { value: 'global_other_fee', label: 'Biaya Lain-lain (Global)' },
+  { value: 'global_admin_fee', label: 'Biaya Admin (Global)' },
   { value: 'global_shipping', label: 'Ongkos Kirim (Global)' },
   { value: 'discount', label: 'Diskon' },
   { value: 'copyright_holder', label: 'Pemegang Hak Cipta' },
@@ -167,10 +169,14 @@ const isLikelyHeaderRow = (cells: string[]): boolean => {
 const guessColumnTargetFromHeader = (
   header: string,
   requiredFields: RequiredFieldDef[] = [],
-  hasItemShippingColumn: boolean = true
+  hasItemShippingColumn: boolean = true,
+  colIdx: number = -1
 ): ColumnTarget => {
   const h = header.toLowerCase().trim();
-  if (!h || h === 'no' || h === 'no.' || h.includes('tanggal') || h.includes('total harga') || h.includes('total tagihan')) {
+  if (!h || h.includes('tanggal') || h.includes('total harga') || h.includes('total tagihan')) {
+    return 'ignore';
+  }
+  if ((h === 'no' || h === 'no.') && colIdx === 0) {
     return 'ignore';
   }
 
@@ -180,10 +186,14 @@ const guessColumnTargetFromHeader = (
     return exactField.key;
   }
 
+  if (h === 'no' || h === 'no.') {
+    return 'ignore';
+  }
+
   if (h.includes('penerbit') || h.includes('pelanggan') || h.includes('customer')) {
     return 'customer_name';
   }
-  if (h.includes('nama buku') || h.includes('judul') || h === 'order' || h.includes('buku / order')) {
+  if (h.includes('nama buku') || h.includes('judul') || h === 'order' || h.includes('buku / order') || h === 'item' || h === 'uraian' || h === 'keterangan') {
     return 'item_title';
   }
   if (h.includes('total hal') || h === 'hal' || h === 'hal bw' || h.includes('halaman')) {
@@ -203,6 +213,9 @@ const guessColumnTargetFromHeader = (
   }
   if (h.includes('biaya lain') || h.includes('lain-lain')) {
     return 'global_other_fee';
+  }
+  if (h.includes('biaya admin') || h === 'admin') {
+    return 'global_admin_fee';
   }
   if (h.includes('ongkos kirim') || h.includes('ongkir')) {
     return hasItemShippingColumn ? 'item_shipping_cost' : 'global_shipping';
@@ -314,8 +327,22 @@ export const BulkItemsModal: React.FC<BulkItemsModalProps> = ({
     setSkipFirstRow(rawTable.hasHeader);
     if (rawTable.hasHeader) {
       const guessed = Array.from({ length: rawTable.maxCols }, (_, idx) =>
-        guessColumnTargetFromHeader(rawTable.rows[0]?.[idx] || '', requiredFields, hasItemShippingColumn)
+        guessColumnTargetFromHeader(rawTable.rows[0]?.[idx] || '', requiredFields, hasItemShippingColumn, idx)
       );
+      // Fallback: pastikan selalu ada kolom yang dipetakan ke item_title jika ada kolom teks yang terabaikan
+      if (!guessed.includes('item_title') && rawTable.rows.length > 1) {
+        const sampleRow = rawTable.rows[1] || [];
+        const fallbackTitleIdx = guessed.findIndex((target, idx) => {
+          if (target !== 'ignore') return false;
+          const cell = (sampleRow[idx] ?? '').trim();
+          if (!cell) return false;
+          if (idx === 0 && /^\d+[.)]?$/.test(cell)) return false;
+          return parseFlexibleNumber(cell) === null;
+        });
+        if (fallbackTitleIdx >= 0) {
+          guessed[fallbackTitleIdx] = 'item_title';
+        }
+      }
       setColumnMappings(guessed);
       return;
     }
@@ -332,7 +359,7 @@ export const BulkItemsModal: React.FC<BulkItemsModalProps> = ({
       idx === 0 ? 'item_title' : 'ignore'
     );
     setColumnMappings(fallback);
-  }, [rawTable.maxCols, rawTable.hasHeader, requiredFields, hasItemShippingColumn]);
+  }, [rawTable, requiredFields, hasItemShippingColumn]);
 
   const selectedService = useMemo(
     () => services.find((s) => String(s.id) === selectedServiceId),
@@ -377,6 +404,7 @@ export const BulkItemsModal: React.FC<BulkItemsModalProps> = ({
       let customerNameCol: string | undefined = undefined;
       let globalPackingVal = 0;
       let globalOtherFeeVal = 0;
+      let globalAdminFeeVal = 0;
       let globalShippingVal = 0;
       const customFields: Record<string, any> = {};
 
@@ -416,6 +444,9 @@ export const BulkItemsModal: React.FC<BulkItemsModalProps> = ({
         } else if (target === 'global_other_fee') {
           const n = parseFlexibleNumber(val);
           if (n !== null) globalOtherFeeVal += n;
+        } else if (target === 'global_admin_fee') {
+          const n = parseFlexibleNumber(val);
+          if (n !== null) globalAdminFeeVal += n;
         } else if (target === 'global_shipping') {
           const n = parseFlexibleNumber(val);
           if (n !== null) globalShippingVal += n;
@@ -487,6 +518,7 @@ export const BulkItemsModal: React.FC<BulkItemsModalProps> = ({
         ...(customerNameCol ? { _customerName: customerNameCol } : {}),
         ...(globalPackingVal > 0 ? { _globalPacking: globalPackingVal } : {}),
         ...(globalOtherFeeVal > 0 ? { _globalOtherFee: globalOtherFeeVal } : {}),
+        ...(globalAdminFeeVal > 0 ? { _globalAdminFee: globalAdminFeeVal } : {}),
         ...(globalShippingVal > 0 ? { _globalShipping: globalShippingVal } : {}),
         book_id: bookId,
         naskah_id: naskahId,
@@ -560,6 +592,11 @@ export const BulkItemsModal: React.FC<BulkItemsModalProps> = ({
     [parsedRows]
   );
 
+  const totalGlobalAdminFee = useMemo(
+    () => parsedRows.reduce((sum, r) => sum + (Number(r._globalAdminFee) || 0), 0),
+    [parsedRows]
+  );
+
   const totalGlobalShipping = useMemo(
     () => parsedRows.reduce((sum, r) => sum + (Number(r._globalShipping) || 0), 0),
     [parsedRows]
@@ -574,8 +611,8 @@ export const BulkItemsModal: React.FC<BulkItemsModalProps> = ({
       const shipping = r.item_shipping_cost ?? (Number(extraDefaults.item_shipping_cost) || 0);
       return sum + Math.max(0, subtotal - disc) + shipping;
     }, 0);
-    return itemsSum + totalGlobalPacking + totalGlobalOtherFee + totalGlobalShipping;
-  }, [parsedRows, defaultDiscount, defaultDiscountType, extraDefaults, totalGlobalPacking, totalGlobalOtherFee, totalGlobalShipping]);
+    return itemsSum + totalGlobalPacking + totalGlobalOtherFee + totalGlobalAdminFee + totalGlobalShipping;
+  }, [parsedRows, defaultDiscount, defaultDiscountType, extraDefaults, totalGlobalPacking, totalGlobalOtherFee, totalGlobalAdminFee, totalGlobalShipping]);
 
   const handleFileImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -638,7 +675,14 @@ export const BulkItemsModal: React.FC<BulkItemsModalProps> = ({
 
       const headers: string[] = [
         'No.',
-        ...templateFields.map((f) => f.label),
+        ...templateFields.map((f) => {
+          const trimmed = f.label.trim();
+          const lower = trimmed.toLowerCase();
+          if (f.key === 'item_title' && (!trimmed || lower === 'no' || lower === 'no.')) {
+            return 'Judul Item';
+          }
+          return trimmed || f.key;
+        }),
         ...(includeGlobalShipping ? ['Ongkos Kirim'] : []),
         'Biaya Lain-lain',
       ];
@@ -752,6 +796,7 @@ export const BulkItemsModal: React.FC<BulkItemsModalProps> = ({
         _customerName: _cn,
         _globalPacking: _gp,
         _globalOtherFee: _gof,
+        _globalAdminFee: _gaf,
         _globalShipping: _gs,
         ...restRow
       } = row;
@@ -778,6 +823,7 @@ export const BulkItemsModal: React.FC<BulkItemsModalProps> = ({
       detectedCustomerName,
       globalPacking: totalGlobalPacking,
       globalOtherFee: totalGlobalOtherFee,
+      globalAdminFee: totalGlobalAdminFee,
       globalShipping: totalGlobalShipping,
     });
     showToast(

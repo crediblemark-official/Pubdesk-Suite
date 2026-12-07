@@ -35,6 +35,8 @@ export const ItemsSection: React.FC<ItemsSectionProps> = ({ bulkModalOpen, onBul
     activeProfile,
     shippingCost,
     setShippingCost,
+    adminFee,
+    setAdminFee,
     addAdditionalFee,
     paymentStatus,
     paidAmount,
@@ -2542,7 +2544,7 @@ export const ItemsSection: React.FC<ItemsSectionProps> = ({ bulkModalOpen, onBul
         open={showBulkModal}
         onClose={() => setShowBulkModal(false)}
         profileName={activeProfile?.name || ''}
-        hasGlobalShipping={activeProfile?.shippingType === 'global'}
+        hasGlobalShipping={activeProfile?.shippingType !== 'none'}
         hasItemShippingColumn={Boolean(activeProfile?.tableColumns?.some(col => col.key === 'item_shipping_cost'))}
         onAddItems={(newItems, meta) => {
           addItems(newItems);
@@ -2571,6 +2573,9 @@ export const ItemsSection: React.FC<ItemsSectionProps> = ({ bulkModalOpen, onBul
           }
           if (meta?.globalOtherFee && meta.globalOtherFee > 0) {
             addAdditionalFee('Biaya Lain-lain', meta.globalOtherFee);
+          }
+          if (meta?.globalAdminFee && meta.globalAdminFee > 0) {
+            setAdminFee((adminFee || 0) + meta.globalAdminFee);
           }
           if (meta?.globalShipping && meta.globalShipping > 0) {
             setShippingCost((shippingCost || 0) + meta.globalShipping);

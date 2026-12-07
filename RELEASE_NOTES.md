@@ -1,23 +1,18 @@
-#### ✨ Fitur Baru
+#### 🔧 Perbaikan Impor Massal & Pemetaan Kolom Dinamis (`pub-billing`)
 
-- **Template Excel Input Massal Dinamis Sesuai Profil Invoice Aktif (`pub-billing`)**
-  - Menghapus daftar kolom percetakan statis dan membangun kolom **Sheet 1 (`Template Item`)** secara otomatis mengikuti kolom `Profil / Jenis Invoice` (dan layout tabel) yang sedang aktif, ditambah kolom `Ongkos Kirim` (bila profil memakai ongkir global) serta kolom opsional `Biaya Lain-lain`.
-  - Menyertakan **2 baris contoh** langsung di dalam template: contoh **Harga Paket** (`Jumlah = 1`, `Harga = 750000`) dan contoh **Harga Satuan / per pcs** (`Jumlah = 5`, `Harga = 35000`, `Diskon = 10000`).
-  - Menambahkan **Sheet 2 (`Panduan`)** berisi petunjuk ringkas cara pengisian harga paket vs harga satuan dan kolom opsional (aman saat diimpor karena impor hanya membaca Sheet 1).
-  - Menyesuaikan nama file unduhan secara otomatis sesuai profil aktif (contoh: `Template_Input_Massal_Cetak_Buku_Ongkir.xlsx`).
-- **Dukungan `Biaya Lain-lain (Global)` pada Impor Massal**
-  - Menambahkan pemetaan target kolom `Biaya Lain-lain (Global)` di `BulkItemsModal` yang otomatis masuk ke biaya tambahan global (`addAdditionalFee('Biaya Lain-lain', ...)`) saat item ditambahkan ke invoice.
+- **Pemetaan Otomatis Kolom `Judul Item` Lebih Tangguh (`BulkItemsModal`)**
+  - Memperbaiki aturan `guessColumnTargetFromHeader` agar hanya mengabaikan header `No`/`No.` di kolom pertama (`colIdx === 0`), sehingga profil invoice dengan label kolom kustom (misalnya label `item_title` yang diubah di *7. Kolom Tabel Rincian Invoice*) tetap terpetakan akurat tanpa membuat hasil impor kosong.
+  - Menambahkan fallback otomatis ke kolom teks pertama yang belum terpetakan apabila belum ada kolom yang dipetakan ke `Judul Item`.
+  - Memperbarui dependensi *auto-mapping* agar selalu memetakan ulang header setiap kali file Excel/CSV baru diimpor.
+  - Menormalisasi header kolom `item_title` pada file template yang diunduh menjadi **`Judul Item`** apabila label di profil kosong atau bernama `No`/`No.`.
 
-#### 🎨 Penyempurnaan UI/UX
+#### ✨ Integrasi Biaya Tambahan Global & Fitur Ongkos Kirim
 
-- **Alur Input Massal Lebih Natural di Pembuat Invoice (`pub-billing`)**
-  - Memindahkan tombol **📋 Input Massal** dari sebelah judul `Pembuat Invoice` ke tepat di sebelah kanan dropdown **Profil / Jenis Invoice** pada `MetadataSection`, sehingga alur kerja menjadi jelas (*pilih profil terlebih dahulu → klik Input Massal*).
-  - Menampilkan nama profil aktif langsung pada judul modal (`📋 Input Item Massal — <Nama Profil>`).
-- **Tabel Preview & Pemetaan Header Lebih Akurat (`BulkItemsModal`)**
-  - Menampilkan kolom kustom dari profil aktif serta kolom `Diskon` pada tabel Preview, dan menghitung `Subtotal` per baris setelah potongan diskon.
-  - Memperbaiki deteksi dan auto-mapping header agar selalu memetakan berdasarkan nama kolom saat baris header terdeteksi (termasuk untuk tabel dengan `<= 3` kolom).
+- **Sinkronisasi Penuh dengan *7. Kolom Tabel Rincian Invoice* & *Biaya Tambahan (Global)***
+  - Menambahkan target kolom **`Biaya Admin (Global)`** (`global_admin_fee`) pada `BulkItemsModal` dan menghubungkannya ke `setAdminFee` pada `GlobalCostsSection` (`ItemsSection`), melengkapi pemetaan `Ongkos Kirim (Global)`, `Packing`, dan `Biaya Lain-lain (Global)`.
+  - Menyelaraskan deteksi `hasGlobalShipping` dengan setelan **Fitur Ongkos Kirim** di `ColumnsSection` (`shippingType !== 'none'`).
 
-#### 🔧 Perbaikan Teknis
+#### ⚙️ Perbaikan CI / Rilis
 
-- **Perbaikan Tipe Union `AccordionSection` di Seluruh Aplikasi**
-  - Mengubah definisi props `AccordionSection` dari generik menjadi *union type* (`number[]` | `number | null`) pada `shared-ui`, `pub-admin`, `pub-billing`, `pub-files`, dan `pub-ops` untuk menghilangkan error TypeScript (`TS2322`) pada `onToggle={setExpandedSection}` saat pengecekan tipe ketat maupun `tsconfig.app.json`.
+- **Menghilangkan Duplikasi Workflow Rilis GitHub Actions**
+  - Memperbarui `.github/workflows/release.yml` agar hanya terpicu pada tag `pub-desktop-v*` (dilengkapi `concurrency`), mencegah error `ReleaseAsset already_exists` akibat dua workflow rilis berjalan paralel.
